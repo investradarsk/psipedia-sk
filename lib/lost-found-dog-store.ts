@@ -1,3 +1,4 @@
+import { literalLostFoundLikePattern, normalizedLostFoundLocationSql, normalizeLostFoundSearch } from "@/lib/lost-found-public-search";
 import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { assertProfilePublicationIdentity } from "./publication-readiness-v3.ts";
 import { reviewOnSaveStatements } from "./admin-review-on-save.ts";
@@ -349,9 +350,10 @@ export async function listPublicDogReports(type: DogReportType | "all", filters:
     where.push("r.region = ?");
     args.push(filters.region);
   }
-  if (filters.locality) {
-    where.push("(r.district LIKE ? OR r.city LIKE ? OR r.location_description LIKE ?)");
-    const q = `%${filters.locality.trim()}%`;
+  if (filters.locality?.trim()) {
+    const localityFields = ["r.district", "r.city", "r.location_description"] as const;
+    where.push("(" + localityFields.map((field) => `${normalizedLostFoundLocationSql(field)} LIKE ? ESCAPE '!'`).join(" OR ") + ")");
+    const q = literalLostFoundLikePattern(filters.locality);
     args.push(q, q, q);
   }
   if (filters.date) {
@@ -371,8 +373,8 @@ export async function listPublicDogReports(type: DogReportType | "all", filters:
     args.push(filters.breedId);
   }
   if (filters.q?.trim()) {
-    where.push("r.search_text LIKE ?");
-    args.push(`%${normalizeSearch(filters.q)}%`);
+    where.push("r.search_text LIKE ? ESCAPE '!'");
+    args.push(literalLostFoundLikePattern(filters.q));
   }
 
   const whereSql = where.join(" AND ");
@@ -848,9 +850,7 @@ async function cleanInput(database: D1Database, input: ManagedDogReportInput) {
   return { ...cleaned, searchText: normalizeSearch([type, dogName, breed, cleaned.color, cleaned.shortDescription, cleaned.description, cleaned.distinguishingMarks, region, district, city, cleaned.locationDescription, cleaned.source].filter(Boolean).join(" ")) };
 }
 
-function normalizeSearch(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-}
+const normalizeSearch = normalizeLostFoundSearch;
 function slugify(value: string) { return normalizeSearch(value).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100); }
 function cleanText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function cleanNullable(value: unknown, max: number) { const text = cleanText(value, max); return text || null; }

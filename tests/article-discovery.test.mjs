@@ -268,5 +268,5 @@ test("EDITORIAL-5 homepage labels mixed latest articles separately from news", (
   const archive = readFileSync("app/clanky/page.tsx", "utf8");
   assert.match(homepage, /home-latest-title">Najnovšie články/);
   assert.match(homepage, /<Link\b[^>]*\bhref="\/clanky"/);
-  assert.match(archive, /title: "Všetky články"/);
+  assert.match(archive, /title: state\.page > 1 && policy\.index \? `Všetky články – strana \$\{state\.page\}` : "Všetky články"/);
 });

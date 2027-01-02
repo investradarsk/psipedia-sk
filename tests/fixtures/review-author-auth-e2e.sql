@@ -32,3 +32,14 @@ INSERT INTO resource_access_tokens (
   ('review-e2e-token-suspended','REVIEW_AUTHOR','review-e2e-suspended','REVIEW_AUTHOR_AUTH','YWOpXfWOJxGY2FoUORx03Dk9-cUj1dzSXuiJ0538ziE','2099-01-01T00:00:00.000Z',NULL,NULL,'2026-09-23T06:00:00.000Z'),
   ('review-e2e-token-openredirect','REVIEW_AUTHOR','review-e2e-openredirect','REVIEW_AUTHOR_AUTH','gMePSZIsTfIQv76W_R1uvPo9WfOn8IFQnPuIdv_WbkE','2099-01-01T00:00:00.000Z',NULL,NULL,'2026-09-23T06:00:00.000Z'),
   ('review-e2e-token-logout','REVIEW_AUTHOR','review-e2e-logout','REVIEW_AUTHOR_AUTH','swYgtWmlrGSPtw-IDh67dRuID8HiS4nCHfzfOIyneAY','2099-01-01T00:00:00.000Z',NULL,NULL,'2026-09-23T06:00:00.000Z');
+
+
+-- Synthetic already-verified reviewer session for local mocked rating tests.
+-- Same public test token/hash pair as REVIEWS-2B; never a production credential.
+INSERT INTO resource_management_sessions (
+  id,resource_type,subject_id,session_hash,permissions_json,expires_at,revoked_at,created_at,last_used_at
+) VALUES (
+  'review-e2e-rating-retry-session','REVIEW_AUTHOR','review-e2e-used',
+  'LUNUk-uYLO65K5BBSz7WvWm4-FDgZUPPNoo0Yr8rpDA','[]','2099-01-01T00:00:00.000Z',
+  NULL,'2026-09-23T12:00:00.000Z',NULL
+);

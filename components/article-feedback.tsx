@@ -10,15 +10,24 @@ import { FormEvent, useEffect, useState } from "react";
 
 type Result = { type: "success" | "error"; text: string } | null;
 
-export function ArticleFeedback({
-  articlePath,
-  articleTitle,
-  articleSlug,
-}: {
+type ArticleFeedbackProps = {
   articlePath: string;
   articleTitle: string;
   articleSlug: string;
-}) {
+};
+
+// App Router may reuse this component across article detail links. Keep a
+// separate state boundary per canonical article path, including any pending
+// request result, so a comment or confirmation never migrates to another article.
+export function ArticleFeedback(props: ArticleFeedbackProps) {
+  return <ArticleFeedbackForm key={props.articlePath} {...props} />;
+}
+
+function ArticleFeedbackForm({
+  articlePath,
+  articleTitle,
+  articleSlug,
+}: ArticleFeedbackProps) {
   const storageKey = `psipedia:feedback:${articlePath}`;
   const [choice, setChoice] = useState<"yes" | "no" | null>(null);
   const [missingText, setMissingText] = useState("");

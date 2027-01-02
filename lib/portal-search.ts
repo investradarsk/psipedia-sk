@@ -3,6 +3,7 @@ import { directoryServicesSqlExpression } from "./directory-presentation-sql-rea
 import { breedProfileHref } from "@/lib/breed-canonical";
 import { directoryEffectiveDistrictSql } from "@/lib/directory-public-source-contract";
 import { env } from "cloudflare:workers";
+import { getSlovakMunicipalities } from "@/lib/slovakia-locations";
 import { getDirectoryCategory } from "@/lib/directory";
 import { getHelpCategory } from "@/lib/help";
 import { portalSections, portalSubpageHref } from "@/lib/portal";
@@ -167,31 +168,40 @@ function addLocationWhere(
 ) {
   const location = parsed.location;
   if (!location) return;
-  const alternatives: string[] = [];
   if (location.level === "city") {
     const city = normalizePortalSearch(location.city);
     const citySql = normalizedSql(fields.city);
     bindings.push(city);
-    alternatives.push(`${citySql} = ?`);
     // Bratislava and Košice can be stored with a city-district suffix.
-    if (!parsed.exactCityFilter || city === "bratislava" || city === "kosice") {
+    if (city === "bratislava" || city === "kosice") {
       bindings.push(`${city} %`);
-      alternatives.push(`${citySql} LIKE ?`);
-    }
-    if (parsed.exactCityFilter) {
-      clauses.push(`(${alternatives.join(" OR ")})`);
-      return;
-    }
+      clauses.push(`(${citySql} = ? OR ${citySql} LIKE ?)`);
+    } else clauses.push(`${citySql} = ?`);
+    return;
   }
-  if ((location.level === "city" || location.level === "district") && location.district && fields.district) {
-    bindings.push(normalizePortalSearch(location.district));
-    alternatives.push(`${normalizedSql(fields.district)} = ?`);
+  if (location.level === "district") {
+    if (fields.district) {
+      bindings.push(normalizePortalSearch(location.district));
+      clauses.push(`${normalizedSql(fields.district)} = ?`);
+    } else {
+      const cities = [...new Set([location.district, ...getSlovakMunicipalities(location.district)].map(normalizePortalSearch))];
+      // One JSON binding avoids D1's bound-parameter limit in large districts.
+      bindings.push(JSON.stringify(cities));
+      clauses.push(`${normalizedSql(fields.city)} IN (SELECT value FROM json_each(?))`);
+    }
+    if (location.region) {
+      const regionSql = normalizedSql(fields.region);
+      bindings.push(normalizePortalSearch(location.region));
+      // Retain legacy entries with unknown region only when district/city matches.
+      clauses.push(`(${regionSql} = ? OR ${regionSql} = '')`);
+    }
+    return;
   }
   if (location.region) {
     bindings.push(normalizePortalSearch(location.region));
-    alternatives.push(`${normalizedSql(fields.region)} = ?`);
+    clauses.push(`${normalizedSql(fields.region)} = ?`);
   }
-  if (alternatives.length) clauses.push(`(${alternatives.join(" OR ")})`);
+
 }
 
 function selectWithWindow(columns: string, from: string, clauses: string[], orderBy: string, limit: number) {
@@ -258,8 +268,10 @@ function articleQuery(parsed: ParsedPortalSearchQuery, limit: number, section: s
     clauses.push("a.portal_subpage = ?");
     bindings.push(subsection);
   }
+  // Editorial archives already search canonical slugs. Keep name searches and
+  // inflected headlines discoverable globally without scanning full article bodies.
   clauses.push(...tokenClauses(
-    `a.title || ' ' || a.excerpt || ' ' || a.intro || ' ' || a.focus_keyword || ' ' || a.category`,
+    `COALESCE(a.title, '') || ' ' || COALESCE(a.excerpt, '') || ' ' || COALESCE(a.intro, '') || ' ' || COALESCE(a.focus_keyword, '') || ' ' || COALESCE(a.category, '') || ' ' || COALESCE(a.slug, '')`,
     tokens,
     bindings,
   ));
@@ -520,6 +532,7 @@ export function buildPortalSearchQuerySpecsForTest(
   return allowedSpecs(parsed, safeLimit, "", "").map((spec) => ({
     sql: spec.sql,
     bindingCount: spec.bindings.length,
+    bindings: spec.bindings,
   }));
 }
 

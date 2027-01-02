@@ -690,3 +690,11 @@ test("map labels omit duplicate address parts without exposing approximate addre
   assert.equal(publicDisplayLocation(place),"953 01 Zlaté Moravce · Nitriansky kraj");
   assert.doesNotMatch(publicDisplayLocation({...place,publicVisibility:"APPROXIMATE_PUBLIC"}),/953/);
 });
+
+
+test("provider road placeholders are not printed as public street names",()=>{
+ const service={entityType:"service",publicVisibility:"EXACT_PUBLIC",address:"Unnamed Road, 953 01 Zlaté Moravce",city:"Žitavany",district:"Zlaté Moravce",region:"Nitriansky kraj"};
+ assert.equal(publicDisplayLocation(service),"953 01 Zlaté Moravce · Žitavany · Zlaté Moravce · Nitriansky kraj");
+ assert.equal(publicDisplayLocation({...service,publicVisibility:"APPROXIMATE_PUBLIC"}),"Žitavany · Zlaté Moravce · Nitriansky kraj");
+ assert.equal(publicDisplayLocation({...service,address:"Unnamed Road"}),"Žitavany · Zlaté Moravce · Nitriansky kraj");
+});

@@ -1,0 +1,58 @@
+.content {
+  display: grid;
+  gap: 1.5rem;
+  padding-block: 2rem 3rem;
+}
+.intro {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid #dfe5da;
+  border-radius: 1.25rem;
+  background: #f5f7f2;
+}
+.intro h2 {
+  margin: .55rem 0;
+}
+.intro p,
+.steps p {
+  margin: .45rem 0 0;
+  line-height: 1.65;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .85rem;
+}
+.actions a {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.steps article {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid #e1e3dd;
+  border-radius: 1rem;
+  background: white;
+}
+.steps article > span {
+  color: #0b401d;
+  font-weight: 700;
+}
+.steps h3 {
+  margin: .65rem 0 .4rem;
+}
+@media (max-width: 760px) {
+  .content { padding-block: 1.25rem 2rem; }
+  .intro, .steps { grid-template-columns: 1fr; }
+  .actions { align-items: stretch; }
+}

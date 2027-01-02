@@ -27,6 +27,7 @@ export function SiteHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchError, setSearchError] = useState("");
   const [favoriteCount, setFavoriteCount] = useState(0);
   const [openDesktopMenu, setOpenDesktopMenu] = useState<string | null>(null);
   const [openMobileMenu, setOpenMobileMenu] = useState<string | null>(null);
@@ -56,6 +57,8 @@ export function SiteHeader({
         event.preventDefault();
         searchReturnFocusRef.current = searchTriggerRef.current;
         setMenuOpen(false);
+        setOpenMobileMenu(null);
+        setSearchError("");
         setSearchOpen((current) => !current);
       }
     }
@@ -427,18 +430,36 @@ export function SiteHeader({
       window.clearTimeout(timer);
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKeyDown);
-      if (trigger && document.body.contains(trigger)) queueMicrotask(() => trigger.focus());
+      // The drawer can be closed/inert or the layout can change while the
+      // search is open. Never restore keyboard focus to a hidden opener.
+      queueMicrotask(() => {
+        const visible = (element: HTMLButtonElement | null) =>
+          Boolean(element && document.body.contains(element) && element.offsetParent !== null && !element.closest("[inert]"));
+        const destination = visible(trigger) ? trigger : searchTriggerRef.current;
+        if (visible(destination)) destination?.focus();
+      });
     };
   }, [searchOpen, isAdminRoute]);
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
     const clean = query.trim();
-    if (clean.length >= 2) window.location.href = `/hladat?q=${encodeURIComponent(clean)}`;
+    if (clean.length < 2) {
+      setSearchError("Zadaj aspoň dva znaky.");
+      inputRef.current?.focus();
+      return;
+    }
+    setSearchError("");
+    window.location.href = `/hladat?q=${encodeURIComponent(clean)}`;
   }
 
   function openSearch(trigger?: HTMLButtonElement) {
-    if (trigger) searchReturnFocusRef.current = trigger;
+    // Opening from the mobile drawer immediately hides that drawer. Return
+    // to the persistent header search button, not its now-inert inner opener.
+    searchReturnFocusRef.current = trigger && !mobileMenuRef.current?.contains(trigger)
+      ? trigger : searchTriggerRef.current;
+    setSearchError("");
+    setOpenMobileMenu(null);
     setMenuOpen(false);
     setSearchOpen(true);
   }
@@ -503,7 +524,7 @@ export function SiteHeader({
           <div className="header-actions">
             <Link href="/kontakt" className="header-contact-link">Kontakt</Link>
             <Link href={partnerHref} prefetch={false} className="header-contact-link" data-partner-login-entry>{partnerLabel}</Link>
-            <button ref={searchTriggerRef} className="icon-button search-trigger" type="button" onClick={(event) => openSearch(event.currentTarget)} aria-label="Otvoriť vyhľadávanie" data-search-ready="false">
+            <button ref={searchTriggerRef} className="icon-button search-trigger" type="button" onClick={(event) => openSearch(event.currentTarget)} aria-label="Otvoriť vyhľadávanie" aria-haspopup="dialog" aria-expanded={searchOpen && !isAdminRoute} data-search-ready="false">
               <SearchIcon />
               <span>Hľadať</span>
             </button>
@@ -633,7 +654,10 @@ export function SiteHeader({
                 <PublicTextInput appearance="context"
                 ref={inputRef}
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => { setQuery(event.target.value); setSearchError(""); }}
+                autoComplete="off"
+                aria-invalid={Boolean(searchError)}
+                aria-describedby={searchError ? "header-search-validation" : undefined}
                 maxLength={120}
                 placeholder="Skús „veterinár v Trnave“, „labrador“…"
                 aria-label="Hľadaný výraz"
@@ -641,6 +665,7 @@ export function SiteHeader({
               </span>
               <button type="submit">Hľadať</button>
             </form>
+            {searchError && <p id="header-search-validation" className={styles.searchValidation} role="alert">{searchError}</p>}
             <LazyPublicSearchSuggestions
               query={query}
               enabled={searchOpen}

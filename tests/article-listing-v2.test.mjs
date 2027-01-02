@@ -10,12 +10,13 @@ const styles = readFileSync("app/clanky/article-listing.module.css", "utf8");
 const popularity = readFileSync("components/article-popularity-sidebar.tsx", "utf8");
 
 test("ARTICLE-LISTING-V2 retains listing data, SEO, and URL filters", () => {
-  assert.match(route, /getPublishedArticleSummaries\(\{ limit: 200 \}\)/);
+  assert.match(route, /getPublishedArticleArchivePage\(parseArticleArchive\(/);
   assert.match(route, /resolveListingIndexPolicy/);
   assert.match(route, /buildCollectionPageJsonLd/);
-  assert.match(route, /scalar\(params\.hladat\)/);
-  assert.match(route, /scalar\(params\.tema\)/);
-  assert.match(browser, /articles\.filter/);
+  assert.match(route, /defaultValue=\{state\.query\}/);
+  assert.match(route, /hidden=\{state\.category\.slug/);
+  assert.match(browser, /<PublicPagination/);
+  assert.match(browser, /articleArchiveHref\(state, page\)/);
 });
 
 test("ARTICLE-LISTING-V2 shares row cards and discovery in its responsive intro", () => {
@@ -68,5 +69,5 @@ test("ARTICLE-LISTING-PERF serializes only visible article cards, never editoria
   assert.match(card, /article: ArticleListingCard/);
   assert.match(listItem, /article: ArticleListingCard/);
   assert.match(route, /items: articles\.map\(/);
-  assert.match(route, /getPublishedArticleSummaries\(\{ limit: 200 \}\)/);
+  assert.match(route, /getPublishedArticleArchivePage\(parseArticleArchive\(/);
 });

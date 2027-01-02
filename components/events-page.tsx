@@ -59,6 +59,7 @@ export async function EventsPage({
   calendarSummaries,
   initialCalendarUnavailable = false,
   initialCalendarMonth = "",
+  initialCalendarExplicit = false,
   initialDay = "",
   initialType = "Všetky",
   initialTime = "upcoming",
@@ -73,6 +74,7 @@ export async function EventsPage({
   calendarSummaries?: { date: string; count: number; types: EventType[] }[];
   initialCalendarUnavailable?: boolean;
   initialCalendarMonth?: string;
+  initialCalendarExplicit?: boolean;
   initialDay?: string;
   initialType?: EventType | "Všetky";
   initialTime?: EventTimeFilter;
@@ -118,6 +120,7 @@ export async function EventsPage({
   // calendar month/day/type interactions remain in-place while this key is stable.
   const listingIdentity = [
     initialCalendarMonth,
+    initialCalendarExplicit,
     initialCalendarUnavailable,
     initialDay,
     initialType,
@@ -143,7 +146,7 @@ export async function EventsPage({
     { name: "mesiac", value: initialMonth },
     {
       name: "kalendar",
-      value: visibleMonth !== (initialMonth || today.slice(0, 7)) ? visibleMonth : "",
+      value: initialCalendarExplicit || visibleMonth !== (initialMonth || today.slice(0, 7)) ? visibleMonth : "",
     },
     { name: "den", value: selectedDay },
     ...Object.entries({
@@ -258,6 +261,7 @@ export async function EventsPage({
               calendarSummaries={calendarSummaries}
               initialCalendarUnavailable={initialCalendarUnavailable}
               initialCalendarMonth={initialCalendarMonth}
+              initialCalendarExplicit={initialCalendarExplicit}
               initialDay={initialDay}
               today={today}
               initialType={initialType}

@@ -16,6 +16,11 @@ export default async function AdminSettingsPage() {
       description="Nastavenia tohto zariadenia: admin PWA, upozornenia a vylúčenie vlastnej návštevnosti z Cloudflare Web Analytics. Redakčné úpravy zostávajú vždy online-only."
     >
       <div data-admin-content-module="application-settings">
+        <section className="admin-settings-integration-card">
+          <h2>Interaktívny tréner psa</h2>
+          <p>Programy, cviky, zdroje a odborná kontrola.</p>
+          <Link href="/admin/nastavenia/trener">Spravovať tréningy</Link>
+        </section>
         <section className="admin-settings-integration-card" data-admin-settings-statistics>
           <h2>Štatistiky návštevnosti</h2>
           <p>Počty zobrazení celého webu, vývoj podľa dní a najnavštevovanejšie stránky.</p>

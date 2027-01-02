@@ -1,6 +1,8 @@
 import { retryTransientPublicRead } from "@/lib/public-read-retry";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { cache } from "react";
 import { ArticleBrowser } from "@/components/article-browser";
 import { HomePortalSearch } from "@/components/home-portal-search";
 import { ArticlePopularitySidebar } from "@/components/article-popularity-sidebar";
@@ -11,7 +13,8 @@ import styles from "./article-listing.module.css";
 import { Breadcrumbs } from "@/components/page-system";
 import { PublicContentShell, UnifiedSectionHero, UnifiedSectionHeroShell } from "@/components/public-visual-system";
 import { StructuredData } from "@/components/structured-data";
-import { getPublishedArticleSummaries } from "@/lib/article-store";
+import { getPublishedArticleArchivePage } from "@/lib/article-store";
+import { ARTICLE_ARCHIVE_INDEX_OPTIONS, articleArchiveHref, parseArticleArchive } from "@/lib/article-archive";
 import { buildCollectionPageJsonLd, buildListingPageMetadata, resolveListingIndexPolicy } from "@/lib/listing-seo";
 import { articleHref } from "@/lib/portal";
 import { getSectionHeroVisual } from "@/lib/section-visual-store";
@@ -20,43 +23,49 @@ export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-function scalar(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
+// Primitive keys memoize the same bounded D1 read for metadata and page render.
+const readArchive = cache((category: string, query: string, page: number) =>
+  retryTransientPublicRead(() => getPublishedArticleArchivePage(parseArticleArchive({
+    tema: category, hladat: query, strana: String(page),
+  })), { stage: "article_listing" }),
+);
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  return buildListingPageMetadata({
-    title: "Všetky články",
+  const params = await searchParams;
+  const state = parseArticleArchive(params);
+  const policy = resolveListingIndexPolicy("/clanky", params, ARTICLE_ARCHIVE_INDEX_OPTIONS);
+  const metadata = buildListingPageMetadata({
+    title: state.page > 1 && policy.index ? `Všetky články – strana ${state.page}` : "Všetky články",
     description: "Spoločný archív odborných článkov, noviniek, recenzií a praktických návodov o psoch.",
     path: "/clanky",
-    searchParams: await searchParams,
+    searchParams: params,
+    ...ARTICLE_ARCHIVE_INDEX_OPTIONS,
   });
+  if (policy.index && !(await readArchive(state.category.slug, state.query, state.page)).articles.length) {
+    return { ...metadata, robots: { index: false, follow: true } };
+  }
+  return metadata;
 }
 
 export default async function ArticlesPage({ searchParams }: Props) {
   const params = await searchParams;
-  const policy = resolveListingIndexPolicy("/clanky", params);
-  const [articles, heroVisual, discovery] = await Promise.all([
-    retryTransientPublicRead(() => getPublishedArticleSummaries({ limit: 200 }), { stage: "article_listing" }),
+  const state = parseArticleArchive(params);
+  const policy = resolveListingIndexPolicy("/clanky", params, ARTICLE_ARCHIVE_INDEX_OPTIONS);
+  const [archive, heroVisual, discovery] = await Promise.all([
+    readArchive(state.category.slug, state.query, state.page),
     retryTransientPublicRead(() => getSectionHeroVisual("section.novinky")),
     getArticleDiscoveryData({ slug: "article-listing", portalSection: "novinky" }),
   ]);
-  const categories: Record<string, string> = {
-    novinky: "Novinky",
-    steniatka: "Šteniatka",
-    plemena: "Plemená",
-    vycvik: "Výcvik",
-    zdravie: "Zdravie",
-    vyziva: "Výživa",
-    "zivot-so-psom": "Život so psom",
-  };
-  const schema = policy.kind === "clean" ? buildCollectionPageJsonLd({
+  const lastPage = Math.max(1, Math.ceil(archive.total / archive.pageSize));
+  if (state.page > lastPage) redirect(articleArchiveHref(state, lastPage));
+  const articles = archive.articles;
+  const schema = policy.index && articles.length ? buildCollectionPageJsonLd({
     name: "Všetky články",
     description: "Spoločný archív odborných článkov, noviniek, recenzií a praktických návodov o psoch.",
-    path: "/clanky",
+    path: policy.canonicalPath,
     breadcrumbs: [
       { name: "Domov", path: "/" },
-      { name: "Všetky články", path: "/clanky" },
+      { name: "Všetky články", path: policy.canonicalPath },
     ],
     items: articles.map((article) => ({ name: article.title, path: articleHref(article) })),
   }) : null;
@@ -84,9 +93,9 @@ export default async function ArticlesPage({ searchParams }: Props) {
                 title="Nájdi článok alebo radu"
                 placeholder="Hľadať v magazíne"
                 buttonLabel="Hľadať"
-                defaultValue={scalar(params.hladat) ?? ""}
+                defaultValue={state.query}
                 allowEmpty
-                hidden={scalar(params.tema) ? [{ name: "tema", value: scalar(params.tema) ?? "" }] : []}
+                hidden={state.category.slug ? [{ name: "tema", value: state.category.slug }] : []}
                 shortcuts={[]}
                 searchScope="articles"
               />
@@ -103,8 +112,7 @@ export default async function ArticlesPage({ searchParams }: Props) {
                 portalSection,newsCategory,imageDisplay,imageFocusX,imageFocusY,thumbnailImageDisplay,
               }))}
               hidePrimarySearch
-              initialQuery={scalar(params.hladat) ?? ""}
-              initialCategory={categories[scalar(params.tema) ?? ""] ?? "Všetky"}
+              archive={{ state, total: archive.total, pageSize: archive.pageSize }}
               sidebar={<aside className={styles.sidebar} aria-label="Objavte ďalší obsah" data-article-discovery-sidebar>
                 <div className={styles.sidebarSticky}>
                   <ArticlePopularitySidebar popularity={discovery.popularity} initialWindow={discovery.initialWindow} />

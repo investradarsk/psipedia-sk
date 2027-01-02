@@ -195,3 +195,40 @@
     gap: 10px;
   }
 }
+
+.archiveSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  max-width: 640px;
+  margin: 0 0 14px;
+}
+.archiveSearch label {
+  grid-column: 1 / -1;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.archiveSearch input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--ps-border-soft);
+  border-radius: var(--ps-radius-card);
+  color: inherit;
+  background: var(--paper);
+  padding: 10px 12px;
+  font: inherit;
+}
+.archiveSearch button {
+  min-height: 44px;
+  border: none;
+  border-radius: var(--ps-radius-card);
+  background: #0b401d;
+  color: #fff;
+  padding: 10px 18px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.archiveSearch a { grid-column: 1 / -1; width: fit-content; }
+.archivePagination { margin-block: 24px 4px; }

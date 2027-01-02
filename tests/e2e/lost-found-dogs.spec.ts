@@ -119,6 +119,21 @@ for (const entry of cases) {
     }
   });
 
+  test(`${entry.listPath}: location tolerates Slovak accents and public searches use literal wildcards`, async ({ page }) => {
+    const response = await page.goto(`${entry.listPath}?locality=N%C3%8DTRA`, { waitUntil: "domcontentloaded" });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("[data-dog-report-card]").filter({
+      has: page.locator(`a[href="${entry.detailPath}"]`),
+    })).toHaveCount(1);
+    await expect(page.getByText("Stav psa sa od zverejnenia mohol zmeniť", { exact: false })).toBeVisible();
+    await expect(page.locator("#lost-found-results")).toContainText(/otvoren(?:é|ých) hlásen/);
+    for (const param of ["q", "locality"]) {
+      await page.goto(`${entry.listPath}?${param}=%25%25%25`, { waitUntil: "domcontentloaded" });
+      await expect(page.locator("[data-dog-report-card]")).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Momentálne nemáme publikovaný prípad pre tieto filtre." })).toBeVisible();
+    }
+  });
+
   test(`${entry.listPath}: redirects stale pages while keeping the selected region`, async ({
     page,
   }) => {

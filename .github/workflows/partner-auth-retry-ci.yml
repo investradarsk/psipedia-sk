@@ -1,0 +1,54 @@
+name: Partner authentication retry (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "components/partner-password-auth-form.tsx"
+      - "components/partner-auth-form.tsx"
+      - "components/partner-forgot-password-form.tsx"
+      - "components/partner-turnstile.tsx"
+      - "tests/e2e/partner-auth-retry.spec.ts"
+      - ".github/workflows/partner-auth-retry-ci.yml"
+  workflow_dispatch:
+concurrency:
+  group: partner-retry-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  retry-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+      E2E_BASE_URL: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build and start disposable local Worker and D1
+        run: bash scripts/start-public-regression-ci.sh
+      - name: Exercise all Partner retries (desktop and mobile)
+        run: npm run e2e -- tests/e2e/partner-auth-retry.spec.ts --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0
+      - name: Stop local Worker
+        if: always()
+        run: |
+          if [ -f .e2e-artifacts/public-regression/server.pid ]; then
+            kill "$(cat .e2e-artifacts/public-regression/server.pid)" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: partner-retry-failure
+          path: |
+            playwright-report/
+            test-results/
+            .e2e-artifacts/public-regression/server.log
+          if-no-files-found: ignore
+          retention-days: 7

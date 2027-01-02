@@ -1,16 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { StructuredData } from "@/components/structured-data";
+import { articleHref } from "@/lib/portal";
 import { EditorialTopicArticleGrid } from "@/components/editorial-topic-article-grid";
 import { PublicLandingSectionHeading } from "@/components/public-visual-system";
 import { fciGroups } from "@/lib/content";
 import { getPublishedBreedArticleArchivePage } from "@/lib/article-store";
-import { buildListingPageMetadata } from "@/lib/listing-seo";
+import { buildCollectionPageJsonLd, buildListingPageMetadata, resolveListingIndexPolicy } from "@/lib/listing-seo";
 import styles from "./archive.module.css";
 
 type Params = Record<string, string | string[] | undefined>;
 type Props = { searchParams: Promise<Params> };
 
 export const dynamic = "force-dynamic";
+
+const PATH = "/clanky/plemena";
+const INDEX_OPTIONS = { indexPagination: true, paginationParam: "strana" } as const;
+const ARCHIVE_MAX_PAGE = 1000;
+const TITLE = "Články o plemenách";
+const DESCRIPTION = "História, povaha, výcvik a život s jednotlivými plemenami. Články zoradené podľa dátumu a FCI skupín.";
 
 function first(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -22,15 +31,16 @@ function archiveHref(group: number | null, query: string, page = 1): string {
   if (query) params.set("q", query);
   if (page > 1) params.set("strana", String(page));
   const search = params.toString();
-  return `/clanky/plemena${search ? `?${search}` : ""}`;
+  return `${PATH}${search ? `?${search}` : ""}`;
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   return buildListingPageMetadata({
-    title: "Články o plemenách",
-    description: "História, povaha, výcvik a život s jednotlivými plemenami. Články zoradené podľa dátumu a FCI skupín.",
-    path: "/clanky/plemena",
+    title: TITLE,
+    description: DESCRIPTION,
+    path: PATH,
     searchParams: await searchParams,
+    ...INDEX_OPTIONS,
   });
 }
 
@@ -39,20 +49,35 @@ export default async function BreedArticleArchive({ searchParams }: Props) {
   const groupValue = first(params.fciGroup);
   const fciGroup = /^(?:[1-9]|10)$/.test(groupValue) ? Number(groupValue) : null;
   const query = first(params.q).trim().slice(0, 100);
-  const pageValue = first(params.strana);
-  const page = /^[1-9]\d{0,3}$/.test(pageValue) ? Number(pageValue) : 1;
+  const pageValue = first(params.strana).trim();
+  const requestedPage = /^[1-9]\d*$/.test(pageValue) ? Number(pageValue) : 1;
+  const page = Number.isSafeInteger(requestedPage) ? Math.min(requestedPage, ARCHIVE_MAX_PAGE) : 1;
   const result = await getPublishedBreedArticleArchivePage({
     fciGroup: fciGroup ?? undefined,
     query,
     page,
     pageSize: 18,
   });
+  const totalPages = Math.max(1, Math.min(ARCHIVE_MAX_PAGE, Math.ceil(result.total / result.pageSize)));
+  // Redirect to a real page rather than serving an empty, potentially indexable collection.
+  if (requestedPage > totalPages) redirect(archiveHref(fciGroup, query, totalPages));
   const hasPrevious = page > 1;
-  const hasNext = page * result.pageSize < result.total;
+  const hasNext = page < totalPages;
+  const policy = resolveListingIndexPolicy(PATH, params, INDEX_OPTIONS);
+  const schema = policy.index && result.articles.length ? buildCollectionPageJsonLd({
+    name: TITLE, description: DESCRIPTION, path: policy.canonicalPath,
+    breadcrumbs: [
+      { name: "Domov", path: "/" },
+      { name: "Plemená", path: "/plemena" },
+      { name: TITLE, path: policy.canonicalPath },
+    ],
+    items: result.articles.map(article => ({ name: article.title, path: articleHref(article) })),
+  }) : null;
   const groupLabel = fciGroup ? fciGroups.find(group => group.number === fciGroup)?.label : null;
 
   return (
     <main id="obsah" className={styles.page}>
+      {schema && <StructuredData value={schema} />}
       <div className={styles.shell}>
         <nav className={styles.breadcrumbs} aria-label="Navigácia">
           <Link href="/">Domov</Link><span>/</span>
@@ -105,9 +130,9 @@ export default async function BreedArticleArchive({ searchParams }: Props) {
         )}
         {(hasPrevious || hasNext) && (
           <nav className={styles.pagination} aria-label="Stránkovanie článkov">
-            {hasPrevious && <Link href={archiveHref(fciGroup,query,page-1)}>← Predchádzajúca strana</Link>}
-            <span>Strana {page} z {Math.max(1,Math.ceil(result.total/result.pageSize))}</span>
-            {hasNext && <Link href={archiveHref(fciGroup,query,page+1)}>Nasledujúca strana →</Link>}
+            {hasPrevious && <Link href={archiveHref(fciGroup,query,page-1)} rel="prev">← Predchádzajúca strana</Link>}
+            <span>Strana {page} z {totalPages}</span>
+            {hasNext && <Link href={archiveHref(fciGroup,query,page+1)} rel="next">Nasledujúca strana →</Link>}
           </nav>
         )}
         <Link className={styles.back} href="/plemena">← Späť do atlasu plemien</Link>

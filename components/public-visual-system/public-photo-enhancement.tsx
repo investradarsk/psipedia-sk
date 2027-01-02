@@ -16,7 +16,11 @@ export function PublicPhotoSwipeEnhancer({ children }: { children: ReactNode }) 
     // A failed download must leave the normal full-size image links usable.
     void import("./public-photoswipe-enhancer")
       .then(({ enhancePhotoSwipe }) => {
-        if (active) dispose = enhancePhotoSwipe(gallery);
+        if (active) {
+          dispose = enhancePhotoSwipe(gallery);
+          // The original native link remains a fallback before this point.
+          gallery.setAttribute("data-photo-enhancer-ready", "true");
+        }
       })
       .catch(() => {
         // The markup works without zoom. Do not retry on every render.
@@ -24,7 +28,10 @@ export function PublicPhotoSwipeEnhancer({ children }: { children: ReactNode }) 
 
     return () => {
       active = false;
-      dispose?.();
+      if (dispose) {
+        dispose();
+        gallery.removeAttribute("data-photo-enhancer-ready");
+      }
     };
   }, []);
 

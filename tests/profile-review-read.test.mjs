@@ -232,3 +232,18 @@ test("REVIEWS-1B E2E bootstraps isolated Directory SQL before profile fixtures",
   assert.match(workflow, /d1 execute DB --local --config dist\/server\/wrangler\.json --persist-to \.wrangler\/state --file db\/isolated\/directory_admin_sql_completion\.sql/);
   assert.doesNotMatch(workflow, /d1 execute DB --remote.*directory_admin_sql_completion/);
 });
+
+
+test("visible guest review contributes to service average and remains explicitly unverified", async()=>{
+ const reviewRead=await importTs("lib/profile-review-read.ts");
+ const {sqlite,database}=fixture();
+ try {
+ sqlite.exec(`INSERT INTO review_authors VALUES ('guest-review:test','Eva',NULL,NULL);
+ INSERT INTO profile_reviews VALUES ('guest-visible','directory-profile-1','guest-review:test',2,'Moderovaná skúsenosť bez overenia e-mailu.',NULL,NULL,1,'VISIBLE','2026-09-11','2026-09-11'), ('guest-pending','directory-profile-1','guest-review:test',1,'Čaká na moderáciu.',NULL,NULL,1,'PENDING_REVIEW','2026-09-12',NULL);`);
+ const data=await reviewRead.getPublicProfileReviewData(database,{entityType:"DIRECTORY_PROFILE",canonicalId:1,category:"veterinari"});
+ assert.equal(data.summary.count,3);
+ assert.equal(data.summary.average,11/3);
+ assert.equal(data.reviews.find(r=>r.id==="guest-visible")?.guestUnverified,true);
+ assert.equal(data.reviews.some(r=>r.id==="guest-pending"),false);
+ } finally { sqlite.close(); }
+});

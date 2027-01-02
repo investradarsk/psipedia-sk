@@ -1,0 +1,72 @@
+.page {
+  padding-bottom: 3rem;
+}
+.header {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1.5rem;
+  max-width: 760px;
+}
+.header h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+  color: #0b401d;
+}
+.header p {
+  margin: 0;
+  line-height: 1.55;
+}
+.header a {
+  color: #0b401d;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1.5rem 2rem;
+}
+.groups a {
+  border: 1px solid #d5ded3;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.8rem;
+  color: #0b401d;
+  font-weight: 600;
+}
+.groups a[aria-current="page"] {
+  background: #0b401d;
+  color: white;
+  border-color: #0b401d;
+}
+.groups a:focus-visible {
+  outline: 2px solid #bb231d;
+  outline-offset: 3px;
+}
+
+.guide {
+  background: #f6f1e7;
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  margin-block: 0 2rem;
+  line-height: 1.6;
+}
+.guide h2 {
+  margin-top: 0;
+  color: #0b401d;
+}
+.guide dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 0.75rem;
+}
+.guide dt {
+  font-weight: 700;
+}
+.guide dd {
+  margin: 0;
+}
+.guide a {
+  color: #0b401d;
+  text-decoration: underline;
+}

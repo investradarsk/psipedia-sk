@@ -99,3 +99,13 @@ test("comparison projects and renders the canonical children rating", async () =
   const component = await readFile(new URL("../components/breed-comparison.tsx", import.meta.url), "utf8");
   assert.match(component, /BREED_SUMMARY_RATINGS\.filter/);
 });
+
+
+test("breed comparison does not offer a breed already chosen on the opposite side", async () => {
+  const source = await readFile(new URL("../components/breed-comparison.tsx", import.meta.url), "utf8");
+  assert.match(source, /breeds\.filter\(\(breed\) => breed\.slug !== secondSlug\)\.map/);
+  assert.match(source, /breeds\.filter\(\(breed\) => breed\.slug !== firstSlug\)\.map/);
+  assert.equal((source.match(/aria-describedby="compare-distinct-hint"/g) ?? []).length, 2);
+  assert.match(source, /Vyber dve rozdielne plemená/);
+  assert.match(source, /selectBreeds\(secondSlug, firstSlug\)/);
+});

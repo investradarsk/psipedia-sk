@@ -133,13 +133,31 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await heroIntro.press("ControlOrMeta+a");
     await heroIntro.press("Backspace");
     await expect(heroIntro).toHaveText("");
+    await expect(heroIntro).toBeFocused();
+    // Regression: the first real pointer click must submit, even when a text
+    // field still owns focus and the mobile save bar is temporarily unpinned.
+    const saveResponse = page.waitForResponse(response => /\/api\/admin\/breeds\/\d+$/.test(response.url()) && response.request().method() === "PUT");
     await page.getByRole("button", { name: "Uložiť koncept" }).click();
+    expect((await saveResponse).ok()).toBe(true);
     await expect(page.getByText("Koncept je uložený.", { exact: true })).toBeVisible();
     await page.reload();
     await waitForBreedEditor(page);
     await goToBreedEditorSection(page, "O plemene", "breed-overview");
     await expect(heroIntro).toHaveText("");
-    await page.getByLabel("Prehľad plemena").fill("Overený lokálny prehľad používaný iba v izolovanom CI.");
+    const overviewField = page.getByLabel("Prehľad plemena");
+    await overviewField.fill("Overený lokálny prehľad používaný iba v izolovanom CI.");
+    if (testInfo.project.name.includes("mobile")) {
+      // A real touchscreen tap must also submit on the first attempt.
+      await expect(overviewField).toBeFocused();
+      const touchSave = page.waitForResponse(response => /\/api\/admin\/breeds\/\d+$/.test(response.url()) && response.request().method() === "PUT");
+      await page.getByRole("button", { name: "Uložiť koncept" }).tap();
+      expect((await touchSave).ok()).toBe(true);
+      await expect(page.getByText("Koncept je uložený.", { exact: true })).toBeVisible();
+      await page.reload();
+      await waitForBreedEditor(page);
+      await goToBreedEditorSection(page, "O plemene", "breed-overview");
+      await expect(overviewField).toContainText("Overený lokálny prehľad používaný iba v izolovanom CI.");
+    }
     await goToBreedEditorSection(page, "Život a starostlivosť", "breed-practical");
     await page.getByLabel("Potreba pohybu").fill("Lokálny test praktického obsahu.");
     await goToBreedEditorSection(page, "Plemeno v skratke", "breed-basic");
@@ -210,7 +228,10 @@ test.describe("BREEDS-ADMIN Plemená Admin 2.0", () => {
     await expect(imageSection.locator("img").first()).toBeVisible();
     await imageSection.getByRole("button", { name: "Odstrániť titulnú fotografiu" }).click();
     await expect(imageSection.getByText(/verejne sa použije fallback/)).toBeVisible();
-    await expect(imageSection.locator('input[type="file"]').first()).toHaveAttribute("accept", "image/jpeg,image/png,image/webp,image/avif");
+    const uploadInput = imageSection.locator('input[type="file"]').first();
+    await expect(uploadInput).toHaveAttribute("accept", "image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/avif,.avif");
+    await uploadInput.setInputFiles({ name: "unsupported.txt", mimeType: "text/plain", buffer: Buffer.from("not an image") });
+    await expect(page.getByText(/Nepodporovaný súbor alebo príliš veľa fotografií/)).toBeVisible();
   });
 
   test("editor is keyboard reachable, axe-clean and has no horizontal overflow at 390px", async ({ page }, testInfo) => {

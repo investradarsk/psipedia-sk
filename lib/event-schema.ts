@@ -1,5 +1,6 @@
 import { eventDateTimeIso, eventHref, eventPortalCategory, type DogEvent } from "./events.ts";
 import { absoluteUrl, buildWebPageJsonLd, SITE_URL } from "./seo.ts";
+import { publicAddressValue, publicStreetAddressParts } from "./public-location.ts";
 
 export function buildEventJsonLd(event: DogEvent, canonicalInput = eventHref(event)) {
   const canonical = absoluteUrl(canonicalInput);
@@ -8,12 +9,12 @@ export function buildEventJsonLd(event: DogEvent, canonicalInput = eventHref(eve
   const breadcrumbId = `${canonical}#breadcrumb`;
   const location = event.region === "Online"
     ? { "@type": "VirtualLocation", url: event.websiteUrl || canonical }
-    : !event.venue && !event.city && !event.address && !event.region ? undefined : {
+    : !event.venue && !event.city && !publicAddressValue(event.address) && !event.region ? undefined : {
         "@type": "Place",
         name: event.venue || event.city,
         address: {
           "@type": "PostalAddress",
-          streetAddress: event.address || undefined,
+          ...publicStreetAddressParts(event.address),
           addressLocality: event.city || undefined,
           addressRegion: event.region || undefined,
           addressCountry: "SK",

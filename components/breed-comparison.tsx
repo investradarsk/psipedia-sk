@@ -141,10 +141,11 @@ export function BreedComparison({
           <PublicSelect
             appearance="context"
             value={firstSlug}
+            aria-describedby="compare-distinct-hint"
             onChange={(event) => selectBreeds(event.target.value, secondSlug)}
           >
-            {breeds.map((breed) => (
-              <option key={breed.slug} value={breed.slug} disabled={breed.slug === secondSlug}>
+            {breeds.filter((breed) => breed.slug !== secondSlug).map((breed) => (
+              <option key={breed.slug} value={breed.slug}>
                 {breed.name}
               </option>
             ))}
@@ -164,16 +165,18 @@ export function BreedComparison({
           <PublicSelect
             appearance="context"
             value={secondSlug}
+            aria-describedby="compare-distinct-hint"
             onChange={(event) => selectBreeds(firstSlug, event.target.value)}
           >
-            {breeds.map((breed) => (
-              <option key={breed.slug} value={breed.slug} disabled={breed.slug === firstSlug}>
+            {breeds.filter((breed) => breed.slug !== firstSlug).map((breed) => (
+              <option key={breed.slug} value={breed.slug}>
                 {breed.name}
               </option>
             ))}
           </PublicSelect>
         </label>
       </div>
+      <p className="compare-note" id="compare-distinct-hint">Vyber dve rozdielne plemená. Plemeno zvolené v jednom zozname sa v druhom neponúka.</p>
 
       <div className="comparison-table" aria-live="polite">
         <div className="comparison-row comparison-row--head">

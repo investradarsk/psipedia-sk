@@ -211,7 +211,7 @@ export function NewsTipForm() {
         Neposielaj čísla dokladov, zdravotnú dokumentáciu ľudí, súkromnú korešpondenciu ani
         fotografie osôb bez oprávnenia. Pri urgente kontaktuj políciu, obec alebo veterinárnu pomoc.
       </p>
-      <label className="directory-honeypot" aria-hidden="true">
+      <label className="news-tip-honeypot" aria-hidden="true">
         <span>Firma</span>
         <PublicTextInput
           appearance="context"

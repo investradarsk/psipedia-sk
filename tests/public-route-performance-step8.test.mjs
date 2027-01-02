@@ -252,3 +252,26 @@ test("map keeps consent-gated renderer and memoizes derived marker and cluster a
   assert.match(map, /hasGoogleMapsConsent/);
   assert.doesNotMatch(map, /import \{ GoogleMapRenderer \} from/);
 });
+
+test("atlas parent FCI section includes only dotted descendants and retains origin and group boundaries", () => {
+  const sectionBreed = (slug, fciGroup, fciSectionNumber, origin) => ({
+    ...breeds[0], slug, fciGroup, fciSectionNumber, origin, name: slug,
+  });
+  const fixtures = [
+    sectionBreed("parent", 9, "1", "Francúzsko"),
+    sectionBreed("bison", 9, "1.1", "Belgicko, Francúzsko"),
+    sectionBreed("coton", 9, "1.2", "Madagaskar"),
+    sectionBreed("unrelated", 9, "10", "Francúzsko"),
+    sectionBreed("another-group", 7, "1.1", "Francúzsko"),
+  ];
+  const index = indexBreedSearch(fixtures);
+  const filters = { query: "", group: "9", origin: "all" };
+  const ids = (section, overrides = {}) =>
+    filterIndexedBreeds(index, { ...filters, section, ...overrides }).map(breed => breed.slug);
+  assert.deepEqual(ids("1"), ["parent", "bison", "coton"]);
+  assert.deepEqual(ids("1", { origin: "Francúzsko" }), ["parent", "bison"]);
+  assert.deepEqual(ids("1.1", { origin: "Francúzsko" }), ["bison"]);
+  assert.deepEqual(ids("1.2", { origin: "Francúzsko" }), []);
+  assert.deepEqual(ids("10"), ["unrelated"]);
+  assert.deepEqual(ids("1", { query: "bison" }), ["bison"]);
+});

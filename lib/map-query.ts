@@ -4,7 +4,7 @@ import { isGeoSchemaAvailable } from "./geo-store";
 import { normalizeDirectorySearchText, sqlNormalizedExpression } from "./directory-store";
 import { directoryPublicFacetSql } from "./directory-public-filters";
 import { canonicalDirectoryLocation } from "./directory-location-aliases.ts";
-import { publicEventAddressHasCity, publicServiceAddressHasCity } from "./public-location.ts";
+import { publicAddressValue, publicEventAddressHasCity, publicServiceAddressHasCity } from "./public-location.ts";
 import { canonicalPublicServiceWhere } from "./service-catalog-public-service-filter";
 import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import {
@@ -705,10 +705,13 @@ export function publicDisplayLocation(
     & Partial<Pick<MapCandidate, "entityType">>,
 ) {
   const exact = candidate.publicVisibility === "EXACT_PUBLIC";
-  const address = exact ? candidate.address.replace(/^Unnamed Road(?:,\s*|$)/iu, "") : "";
+  const address = exact ? publicAddressValue(candidate.address) : "";
   const hasPart = candidate.entityType === "event" ? publicEventAddressHasCity : publicServiceAddressHasCity;
   const city = exact && hasPart(address, candidate.city) ? "" : candidate.city;
-  const district = exact && hasPart(address, candidate.district) ? "" : candidate.district;
+  // A postal locality can differ from the actual municipality; keep a distinct district.
+  const district = exact && hasPart(address, candidate.district)
+    && normalizeDirectorySearchText(candidate.district) === normalizeDirectorySearchText(candidate.city)
+    ? "" : candidate.district;
   const values = exact
     ? [address, city, district, candidate.region]
     : [candidate.city, candidate.district, candidate.region];

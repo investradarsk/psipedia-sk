@@ -30,12 +30,18 @@ async function setCookie(context: BrowserContext, name: string, value: string) {
 
 async function installTurnstileMock(page: Page) {
   await page.addInitScript(() => {
-    (window as unknown as { turnstile: unknown }).turnstile = {
+    const mock = window as unknown as {
+      turnstile: unknown;
+      reviews2bWidgetRenders: number;
+    };
+    mock.reviews2bWidgetRenders = 0;
+    mock.turnstile = {
       ready(callback: () => void) { callback(); },
       render(_container: HTMLElement, options: Record<string, unknown>) {
+        const attempt = ++mock.reviews2bWidgetRenders;
         const callback = options.callback as ((token: string) => void) | undefined;
-        queueMicrotask(() => callback?.("reviews-2b-turnstile-token"));
-        return "reviews-2b-turnstile-widget";
+        queueMicrotask(() => callback?.("reviews-2b-turnstile-token-" + attempt));
+        return "reviews-2b-turnstile-widget-" + attempt;
       },
       remove() {},
     };
@@ -248,4 +254,65 @@ test("mobile 390x844 review form is keyboard-accessible, axe-clean and has no do
   await expect(page.getByLabel("Mesiac využitia služby")).toBeVisible();
   await expect(page.getByRole("button", { name: "Odoslať recenziu" })).toBeVisible();
   await expectAxeClean(page);
+});
+
+test("editing keeps a single verification widget and failed submission obtains a fresh token", async ({ page, context }, testInfo) => {
+  // Both desktop and mobile run this against the isolated local worker only.
+  test.skip(!["desktop-chromium", "mobile-chromium"].includes(testInfo.project.name), "local review retry contract");
+  await setCookie(context, REVIEW_COOKIE, reviewerSessions.desktop);
+  const submittedTokens: string[] = [];
+  let consumedToken: string | null = null;
+  await page.route("**/api/review-author/reviews", async (route) => {
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    const token = String(payload.turnstileToken);
+    submittedTokens.push(token);
+    // Model a verifier that consumes a token even though domain validation fails later.
+    if (!consumedToken) {
+      consumedToken = token;
+      await route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Mesiac služby nie je platný.", code: "INVALID_SERVICE_MONTH", field: "serviceMonth" }),
+      });
+      return;
+    }
+    const reused = token === consumedToken;
+    await route.fulfill({
+      status: reused ? 400 : 201,
+      contentType: "application/json",
+      body: JSON.stringify(reused
+        ? { error: "Token bol už použitý.", code: "SECURITY_CHECK_FAILED", field: "turnstileToken" }
+        : { success: true, profileHref: DIRECTORY_PROFILE }),
+    });
+  });
+  await openDirectoryForm(page);
+  const renderCount = () => page.evaluate(() => (window as unknown as { reviews2bWidgetRenders: number }).reviews2bWidgetRenders);
+  const initialWidgets = await renderCount();
+  expect(initialWidgets).toBeGreaterThan(0);
+
+  await page.locator('input[name="overallRating"][value="4"]').locator("xpath=..").click();
+  const body = page.getByLabel("Text recenzie");
+  const content = "Testovacia skúsenosť. Tento text sa pri chybe nesmie stratiť.";
+  await body.fill(content);
+  const month = page.getByLabel("Mesiac využitia služby");
+  await month.fill("2026-09");
+  await expect(body).toHaveValue(content);
+  expect(await renderCount()).toBe(initialWidgets);
+
+  const submit = page.getByRole("button", { name: "Odoslať recenziu" });
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("Mesiac služby nie je platný");
+  await expect(month).toBeFocused();
+  await expect(body).toHaveValue(content);
+  await expect(page.locator('input[name="overallRating"][value="4"]')).toBeChecked();
+  await expect.poll(renderCount).toBe(initialWidgets + 1);
+  await month.fill("2026-08");
+  await expect(submit).toBeEnabled();
+  expect(await renderCount()).toBe(initialWidgets + 1);
+  await submit.click();
+  await expect(page.getByRole("heading", { name: "Ďakujeme za recenziu" })).toBeVisible();
+  expect(submittedTokens).toHaveLength(2);
+  expect(submittedTokens[0]).toMatch(/^reviews-2b-turnstile-token-\d+$/);
+  expect(submittedTokens[1]).not.toBe(submittedTokens[0]);
 });

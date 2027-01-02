@@ -210,3 +210,148 @@ test("long zero-result query does not overlap empty-state heading", async ({ pag
   expect(bounds.right).toBeLessThanOrEqual(stateBounds!.x + stateBounds!.width + 1);
   await expectNoHorizontalOverflow(page, "long empty-state query");
 });
+
+
+test("locality scopes are exact and livestock listings are transparent", async ({ page }) => {
+  const query = "veterinár ScopeQA v Trnave";
+  const route = `/hladat?q=${encodeURIComponent(query)}`;
+  const city=page.locator('a[href="/adresar/veterinari/search-e2e-scope-city"]');
+  const district=page.locator('a[href="/adresar/veterinari/search-e2e-scope-district"]');
+  const region=page.locator('a[href="/adresar/veterinari/search-e2e-scope-region"]');
+  await page.goto(route);
+  await expect(city).toBeVisible();
+  await expect(district).toHaveCount(0);
+  await expect(region).toHaveCount(0);
+  await page.getByRole("link",{name:"Rozšíriť na okres Trnava"}).click();
+  await expect(city).toBeVisible();
+  await expect(district).toBeVisible();
+  await expect(region).toHaveCount(0);
+  await page.getByRole("link",{name:"Rozšíriť na Trnavský kraj"}).click();
+  await expect(city).toBeVisible();
+  await expect(district).toBeVisible();
+  await expect(region).toContainText("Profil uvádza služby pre hospodárske zvieratá");
+  await expectNoHorizontalOverflow(page,"locality scope");
+});
+
+
+test("service-review catalog finds accented Slovak names and localities with or without diacritics", async ({ page }) => {
+  const params = new URLSearchParams({ typ: "sluzby", kategoria: "veterinari", q: "SCOPEQA HOSPODARSKE ZVIERATA" });
+  await page.goto(`/recenzie?${params}`);
+  const catalog = page.locator("#hodnotenia-sluzieb");
+  const target = catalog.getByRole("link", { name: "ScopeQA Hospodárske zvieratá", exact: true });
+  await expect(target).toBeVisible();
+  await expect(catalog.getByText("1 profil", { exact: true })).toBeVisible();
+  const search = catalog.getByRole("textbox", { name: "Vyhľadať službu alebo lokalitu" });
+  await search.fill("Velky Meder");
+  await catalog.getByRole("button", { name: "Zobraziť", exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get("q") === "Velky Meder");
+  await expect(target).toBeVisible();
+  await expectNoHorizontalOverflow(page, "service review catalog");
+});
+
+test("global search provides short-query feedback, static shortcuts and usable return focus", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "Otvoriť vyhľadávanie", exact: true });
+  const drawer = page.locator("#mobile-menu");
+  const suggestionRequests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/public/search/suggestions") suggestionRequests.push(request.url());
+  });
+  await expect(trigger).toHaveAttribute("data-search-ready", "true");
+  if (isMobile) {
+    await page.getByRole("button", { name: "Otvoriť menu", exact: true }).click();
+    await expect(drawer).toHaveAttribute("aria-hidden", "false");
+    await drawer.getByRole("button", { name: "Hľadať na Psipedii", exact: true }).click();
+    await expect(drawer).toHaveAttribute("aria-hidden", "true");
+  } else {
+    await trigger.click();
+  }
+  const dialog = page.getByRole("dialog", { name: "Vyhľadávanie" });
+  const input = dialog.getByRole("textbox", { name: "Hľadaný výraz" });
+  const shortcuts = dialog.getByRole("navigation", { name: "Rýchle odkazy" });
+  const submit = dialog.getByRole("button", { name: "Hľadať", exact: true });
+  const validation = dialog.getByRole("alert");
+  await expect(input).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(shortcuts).toBeVisible();
+  for (const [label, href] of [
+    ["Plemená", "/plemena"], ["Veterinári", "/adresar/veterinari"],
+    ["Podujatia", "/podujatia"], ["Pomoc psom", "/pomoc-psom"],
+  ]) {
+    const link = shortcuts.getByRole("link", { name: label, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(dialog.locator("[data-public-live-search]")).toHaveCount(0);
+  const lastShortcut = shortcuts.getByRole("link", { name: "Pomoc psom", exact: true });
+  await lastShortcut.focus();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Zavrieť vyhľadávanie", exact: true })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(lastShortcut).toBeFocused();
+
+  for (const query of ["", "a", "  "]) {
+    await input.fill(query);
+    await submit.click();
+    await expect(validation).toHaveText("Zadaj aspoň dva znaky.");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription("Zadaj aspoň dva znaky.");
+    await expect(input).toBeFocused();
+    await expect(page).toHaveURL("/");
+  }
+  expect(suggestionRequests).toEqual([]);
+  const accessibility = await new AxeBuilder({ page }).include(".search-modal")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(accessibility.violations.filter(item => item.impact === "critical" || item.impact === "serious")).toEqual([]);
+  await expectNoHorizontalOverflow(page, "global search validation");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await expect(validation).toHaveCount(0);
+  await input.fill("Labrador");
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  await expect(shortcuts).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Zobraziť všetky výsledky pre „Labrador“" })).toBeVisible();
+  await submit.click();
+  await expect(page).toHaveURL(url => url.pathname === "/hladat" && url.searchParams.get("q") === "Labrador");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("global search shortcuts close the dialog and navigate without entering text", async ({ page }) => {
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "Otvoriť vyhľadávanie", exact: true });
+  await expect(trigger).toHaveAttribute("data-search-ready", "true");
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Vyhľadávanie" });
+  await dialog.getByRole("navigation", { name: "Rýchle odkazy" }).getByRole("link", { name: "Plemená", exact: true }).click();
+  await expect(page).toHaveURL("/plemena");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("main#obsah")).toBeVisible();
+});
+
+test("e-shop hero searches published shops in place and clears the query", async ({ page }) => {
+  await page.goto("/recenzie?typ=eshopy", { waitUntil: "domcontentloaded" });
+  const input = page.locator("#reviews-hub-query");
+  const shop = page.locator('main a[href="/recenzie/eshopy/spokojny-pes"]').first();
+  const other = page.locator('main a[href="/recenzie/eshopy/abc-zoo"]').first();
+  await expect(shop).toBeVisible();
+  await expect(other).toBeVisible();
+  await input.fill("SPOKOJNY PES");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/recenzie\?typ=eshopy&q=SPOKOJNY\+PES/);
+  await expect(input).toHaveValue("SPOKOJNY PES");
+  await expect(shop).toBeVisible();
+  await expect(other).toHaveCount(0);
+  await input.fill("zz-neznamy-eshop-82736");
+  await input.press("Enter");
+  await expect(page.getByText("Nenašli sa žiadne e-shopy.", { exact: true })).toBeVisible();
+  await expect(shop).toHaveCount(0);
+  await page.getByRole("link", { name: "Zrušiť vyhľadávanie" }).click();
+  await expect(input).toHaveValue("");
+  await expect(shop).toBeVisible();
+  await expect(other).toBeVisible();
+});

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {decimalInput,dogEnergy,foodPortion,foodCosts,annualDogBudget} from "../lib/dog-calculators.ts";
+import {decimalInput,energyDensityPerKg,convertEnergyDensityInput,dogEnergy,foodPortion,foodCosts,annualDogBudget} from "../lib/dog-calculators.ts";
 test("energy uses RER and life-stage factors, rejects invalid weight",()=>{
  const e=dogEnergy(16,"adultNeutered");assert.equal(e.rer,560);assert.equal(e.daily,896);
  assert.equal(dogEnergy(16,"puppyYoung").daily,1680);assert.equal(dogEnergy(0,"adultNeutered"),null);
@@ -38,4 +38,31 @@ test("public calculator and home age widget share the same visual frame",()=>{
  }
  assert.match(read("components/dog-calculators-page.tsx"),/<PublicMagazineBanner compact visual="dark"/);
  assert.match(read("components/dog-health-calendar-page.tsx"),/<PublicMagazineBanner compact visual="dark"/);
+});
+
+test("switching density units preserves physical energy and dose exactly",()=>{
+ const energy=dogEnergy(20,"adultNeutered").daily;
+ const first=energyDensityPerKg("3500","kg");
+ const converted=convertEnergyDensityInput("3500","kg","100g");
+ assert.equal(converted,"350");
+ assert.equal(energyDensityPerKg(converted,"100g"),first);
+ assert.equal(convertEnergyDensityInput(converted,"100g","kg"),"3500");
+ assert.equal(foodPortion(energy,first),foodPortion(energy,energyDensityPerKg(converted,"100g")));
+ assert.equal(foodPortion(energy,first).toFixed(1),"302.6");
+ assert.equal(convertEnergyDensityInput("00350,25","100g","kg"),"3502,5");
+ assert.equal(convertEnergyDensityInput("3502.5","kg","100g"),"350,25");
+ for (const raw of ["3500,01","4123,4567","0,100000000001","0000123.45"]) {
+  const equivalent=convertEnergyDensityInput(raw,"kg","100g");
+  assert.equal(energyDensityPerKg(equivalent,"100g"),energyDensityPerKg(raw,"kg"),raw);
+  assert.equal(foodPortion(energy,energyDensityPerKg(equivalent,"100g")),foodPortion(energy,energyDensityPerKg(raw,"kg")),raw);
+ }
+ assert.equal(convertEnergyDensityInput("0,1","kg","100g"),"0,01");
+ assert.equal(convertEnergyDensityInput("0,01","100g","kg"),"0,1");
+ assert.equal(convertEnergyDensityInput("100000","kg","100g"),"10000");
+ assert.equal(convertEnergyDensityInput("10000","100g","kg"),"100000");
+ for(const [raw,unit] of [["","kg"],["0","kg"],["-1","kg"],["0,009","100g"],["10001","100g"],["100001","kg"],["3500 kcal","kg"],["1e3","kg"],["NaN","100g"]]){
+  assert.equal(energyDensityPerKg(raw,unit),null,raw);
+  assert.equal(convertEnergyDensityInput(raw,unit,unit==="kg"?"100g":"kg"),"",raw);
+ }
+ assert.equal(convertEnergyDensityInput("350,25","100g","100g"),"350,25");
 });

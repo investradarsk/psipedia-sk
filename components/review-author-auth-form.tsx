@@ -15,6 +15,7 @@ export function ReviewAuthorAuthForm({
 }) {
   const [email, setEmail] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -47,6 +48,9 @@ export function ReviewAuthorAuthForm({
         text: error instanceof Error ? error.message : "Overovací odkaz sa nepodarilo vyžiadať.",
       });
     } finally {
+      // A server-side verification may consume this token even when saving fails.
+      setTurnstileToken("");
+      setTurnstileAttempt((attempt) => attempt + 1);
       setSending(false);
     }
   }
@@ -73,7 +77,7 @@ export function ReviewAuthorAuthForm({
         recenziám.
       </p>
 
-      <PartnerTurnstile siteKey={siteKey} action="review_author_auth_request" onToken={onToken} />
+      <PartnerTurnstile key={turnstileAttempt} siteKey={siteKey} action="review_author_auth_request" onToken={onToken} />
 
       {result && (
         <PublicNotice

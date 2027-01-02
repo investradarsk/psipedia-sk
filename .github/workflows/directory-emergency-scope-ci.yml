@@ -1,0 +1,79 @@
+name: Directory emergency and location scope
+on:
+  pull_request:
+    paths:
+      - 'lib/directory-store.ts'
+      - 'lib/directory-read-facets.ts'
+      - 'lib/directory.ts'
+      - 'lib/directory-detail-presentation.ts'
+      - 'lib/directory-public-filters.ts'
+      - 'components/directory-filter-form.tsx'
+      - 'components/directory-category-filter-fields.tsx'
+      - 'components/admin-service-profile-values.tsx'
+      - 'tests/e2e/directory-emergency-scope.spec.ts'
+      - 'tests/fixtures/directory-emergency-scope-e2e.sql'
+      - '.github/workflows/directory-emergency-scope-ci.yml'
+concurrency:
+  group: directory-emergency-scope-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_BASE_URL: http://localhost:5173
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+      CI_BUILD_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: test "$(git rev-parse HEAD)" = "$CI_BUILD_SOURCE_REVISION"
+      - run: npm ci
+      - run: node --experimental-strip-types --test tests/directory-read-facets.test.mjs tests/directory-detail-presentation.test.mjs
+      - run: node --experimental-strip-types --experimental-loader ./tests/admin-events-loader.mjs --test tests/directory-public-filters.test.mjs tests/directory-category-filter-editor.test.mjs tests/directory-canonical-attributes-public.test.mjs
+      - name: Build exact local source
+        run: bash scripts/start-public-regression-ci.sh --build-only
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare disposable Directory fixtures
+        run: |
+          backup="$(mktemp -d)"
+          restore() {
+            for migration in "$backup"/*.sql; do
+              [ ! -f "$migration" ] || mv "$migration" drizzle/
+            done
+            rmdir "$backup"
+          }
+          trap restore EXIT
+          mv drizzle/0038_adoption_staging_data.sql drizzle/0039_activate_canonical_adoptions.sql "$backup/"
+          npx wrangler d1 migrations apply DB --local --config dist/server/wrangler.json --persist-to .wrangler/state
+          restore
+          trap - EXIT
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file db/isolated/directory_admin_sql_completion.sql
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file tests/fixtures/directory-emergency-scope-e2e.sql
+      - name: Run real filters and profile detail on desktop and mobile
+        run: |
+          mkdir -p .e2e-artifacts/directory-emergency-scope
+          nohup npm exec vite -- --host 127.0.0.1 --port 5173 --strictPort > .e2e-artifacts/directory-emergency-scope/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 120); do
+            if curl --silent --fail http://localhost:5173/adresar >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          npx playwright test tests/e2e/directory-emergency-scope.spec.ts --project=desktop-chromium --project=mobile-chromium --workers=1 --retries=0 --output=.e2e-artifacts/directory-emergency-scope/results
+      - name: Upload local failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: directory-emergency-scope-failure-${{ github.run_attempt }}
+          path: .e2e-artifacts/directory-emergency-scope/
+          if-no-files-found: warn

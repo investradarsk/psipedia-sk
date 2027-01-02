@@ -115,3 +115,15 @@ test("V2-11 review surfaces consume canonical editorial tokens", () => {
   assert.match(read("components/profile-review-submission-form.module.css"), /input:checked \+ span/);
   assert.match(read("components/profile-review-section.tsx"), /<PublicPagination/);
 });
+
+
+test("public methodology distinguishes moderated guest service reviews from email-verified shop ratings",()=>{
+ const hub=read("components/reviews-hub.tsx");
+ const details=read("components/profile-review-section.tsx");
+ assert.match(hub,/Priemer pri službách zahŕňa všetky zverejnené recenzie vrátane moderovaných recenzií bez e-mailového overenia/);
+ assert.match(hub,/Hodnotenia e-shopov vyžadujú overený e-mail/);
+ assert.match(hub,/review\.guestUnverified \? " · bez e-mailového overenia"/);
+ assert.doesNotMatch(hub,/Skóre Psipedia vzniká iba z používateľských recenzií a e-shop hodnotení od overených/);
+ assert.match(details,/Priemer zahŕňa všetky zverejnené recenzie vrátane recenzií bez e-mailového overenia/);
+ assert.match(details,/Autor bez e-mailového overenia/);
+});

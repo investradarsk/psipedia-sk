@@ -1,3 +1,4 @@
+import { auditedArticleGroup, effectiveBreedArticleCtes } from "./audited-breed-article-relations.ts";
 import { findSimilarArticles, strongArticleDuplicate } from "./article-similarity-review.ts";
 import { publicationV3Enabled } from "./publication-readiness-v3.ts";
 import { isIsoDay } from "./article-publication-dates.ts";
@@ -14,6 +15,8 @@ import {
   type ArticlePortalSection,
 } from "@/lib/portal";
 import { isNewsCategory, type NewsCategorySlug } from "@/lib/news";
+import { buildNewsArchiveSearch, matchesNewsArchiveSearch } from "@/lib/news-archive";
+import { ARTICLE_ARCHIVE_PAGE_SIZE, archiveArticleMatches, buildArticleArchiveFilter, type ArticleArchiveState } from "@/lib/article-archive";
 import { getManagedPortalSection, getManagedPortalSubpage } from "@/lib/section-store";
 import { articleDraftFacebookScheduleQueries } from "./facebook-article-web-schedule.ts";
 import { articleCategoryForPortalPlacement } from "@/lib/article-subsection-taxonomy";
@@ -235,6 +238,7 @@ type ArticleSummaryRow = {
   status: string;
   accent: string;
   image_url: string | null;
+  image_alt?: string | null;
   updated_at: string;  image_display: string;
   image_focus_x: number | null;
   image_focus_y: number | null;
@@ -259,6 +263,7 @@ type HomepageArticleRow = {
   news_category: string | null;
   accent: string;
   image_url: string | null;
+  image_alt?: string | null;
   reading_minutes: number;
   published_at: string;  image_display: string;
   image_focus_x: number | null;
@@ -462,6 +467,7 @@ function rowToPublishedArticleSummary(row: ArticleSummaryRow): Article {
     updatedDateIso: (row.updated_at || publishedAt).slice(0, 10),
     readTime: `${row.reading_minutes} min`,
     image: row.image_url ?? undefined,
+    imageAlt: row.image_alt?.trim() || undefined,
     imageDisplay: normalizeSmartImageMode(row.image_display),
     imageFocusX: row.image_focus_x ?? null,
     imageFocusY: row.image_focus_y ?? null,
@@ -497,6 +503,7 @@ function rowToHomepageArticle(row: HomepageArticleRow): Article {
     updatedDateIso: publishedAt.slice(0, 10),
     readTime: `${row.reading_minutes} min`,
     image: row.image_url ?? undefined,
+    imageAlt: row.image_alt?.trim() || undefined,
     imageDisplay: normalizeSmartImageMode(row.image_display),
     imageFocusX: row.image_focus_x ?? null,
     imageFocusY: row.image_focus_y ?? null,
@@ -796,33 +803,37 @@ const PUBLIC_ARTICLE_SUMMARY_COLUMNS = `slug, title, excerpt, category, portal_s
   news_category, accent, image_url, reading_minutes, published_at, updated_at`;
 
 /** Public read compatibility with pre-migration 0119 D1 and isolated test fixtures. */
-const articleImageProjectionCache = new WeakMap<D1Database, string>();
+const articleImageProjectionCache = new WeakMap<D1Database, { imageColumns: string; altColumn: string }>();
 const DEFAULT_IMAGE_PROJECTION = "'auto' AS image_display, NULL AS image_focus_x, NULL AS image_focus_y";
-async function articleImageProjection(database: D1Database): Promise<string> {
+async function articleImageProjection(database: D1Database, includeAlt = true): Promise<string> {
   const previous = articleImageProjectionCache.get(database);
-  if (previous) return previous;
+  if (previous) return previous.imageColumns + (includeAlt ? `, ${previous.altColumn}` : "");
   // Cache completed schema metadata, never a D1 promise owned by another request.
   let projection = DEFAULT_IMAGE_PROJECTION;
+  let altColumn = "NULL AS image_alt";
   try {
     const columns = await database.prepare("PRAGMA table_info('managed_articles')").all<{ name: string }>();
     const available = new Set((columns.results ?? []).map(column => column.name));
     if (["image_display", "image_focus_x", "image_focus_y"].every(name => available.has(name))) {
       projection = "image_display, image_focus_x, image_focus_y";
     }
+    altColumn = available.has("image_alt") ? "image_alt" : altColumn;
     projection += available.has("thumbnail_display_json") ? ", thumbnail_display_json" : ", NULL AS thumbnail_display_json";
     projection += available.has("detail_display_json") ? ", detail_display_json" : ", NULL AS detail_display_json";
   } catch {
     // An old fixture or a staged production rollout may not have the new columns.
     // Do not retain a fallback after a transient failed probe.
-    return projection + ", NULL AS thumbnail_display_json, NULL AS detail_display_json";
+    return projection + ", NULL AS thumbnail_display_json, NULL AS detail_display_json" + (includeAlt ? ", NULL AS image_alt" : "");
   }
-  articleImageProjectionCache.set(database, projection);
-  return projection;
+  articleImageProjectionCache.set(database, { imageColumns: projection, altColumn });
+  return projection + (includeAlt ? `, ${altColumn}` : "");
 }
 
 export async function getPublishedArticleSummaries(options: {
   portalSection?: ArticlePortalSection;
   portalSubpage?: string;
+  newsCategory?: NewsCategorySlug;
+  newsQuery?: string;
   category?: Article["category"];
   slugs?: readonly string[];
   limit?: number;
@@ -830,12 +841,15 @@ export async function getPublishedArticleSummaries(options: {
 } = {}): Promise<Article[]> {
   const slugs = options.slugs ? new Set(options.slugs) : null;
   if (slugs?.size === 0) return [];
+  const newsQuery = options.newsQuery?.trim().slice(0, 100) ?? "";
   const database = getD1Binding();
   const limit = Math.max(1, Math.min(500, Math.trunc(options.limit ?? 120)));
   const offset = options.offset === undefined ? undefined : Math.max(0, Math.trunc(options.offset));
   if (!database) return seedArticles
     .filter((article) => !options.portalSection || article.portalSection === options.portalSection)
     .filter((article) => !options.portalSubpage || article.portalSubpage === options.portalSubpage)
+    .filter((article) => !options.newsCategory || article.newsCategory === options.newsCategory)
+    .filter((article) => matchesNewsArchiveSearch(article, newsQuery))
     .filter((article) => !options.category || article.category === options.category)
     .filter((article) => !slugs || slugs.has(article.slug))
     .slice(offset ?? 0, (offset ?? 0) + limit);
@@ -858,6 +872,15 @@ export async function getPublishedArticleSummaries(options: {
     conditions.push("portal_subpage = ?");
     bindings.push(options.portalSubpage);
   }
+  if (options.newsCategory) {
+    conditions.push("news_category = ?");
+    bindings.push(options.newsCategory);
+  }
+  const newsSearch = buildNewsArchiveSearch(newsQuery);
+  if (newsSearch) {
+    conditions.push(newsSearch.where);
+    bindings.push(...newsSearch.bindings);
+  }
   const result = await database
     .prepare(`SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${await articleImageProjection(database)}
       FROM managed_articles
@@ -869,9 +892,33 @@ export async function getPublishedArticleSummaries(options: {
   return result.results.map(rowToPublishedArticleSummary);
 }
 
+/** Full published magazine archive: search and legacy topic selection before
+ * SQL LIMIT/OFFSET. The projection deliberately stays lightweight. */
+export async function getPublishedArticleArchivePage(state: ArticleArchiveState) {
+  const pageSize = ARTICLE_ARCHIVE_PAGE_SIZE;
+  const offset = (state.page - 1) * pageSize;
+  const database = getD1Binding();
+  if (!database) {
+    const matches = seedArticles.filter((article) => archiveArticleMatches(article, state));
+    return { articles: matches.slice(offset, offset + pageSize), total: matches.length, pageSize };
+  }
+  await ensureArticleStore(database);
+  const { where, bindings } = buildArticleArchiveFilter(state, new Date().toISOString());
+  const imageColumns = await articleImageProjection(database);
+  const [count, rows] = await Promise.all([
+    database.prepare(`SELECT COUNT(*) AS count FROM managed_articles WHERE ${where}`).bind(...bindings).first<{count: number}>(),
+    database.prepare(`SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${imageColumns}
+      FROM managed_articles WHERE ${where}
+      ORDER BY published_at DESC, updated_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .bind(...bindings, pageSize, offset).all<ArticleSummaryRow>(),
+  ]);
+  return { articles: rows.results.map(rowToPublishedArticleSummary), total: Number(count?.count ?? 0), pageSize };
+}
+
 /**
  * Published breed articles for the atlas. FCI membership comes only from the
- * canonical article -> breed relation; title matches never establish a group.
+ * explicit public relation or an exact editorially reviewed fallback;
+ * fuzzy title matches never establish a group.
  * ROW_NUMBER limits each group inside SQLite rather than loading the archive.
  */
 export async function getPublishedBreedArticleGroupTeasers(
@@ -883,19 +930,13 @@ export async function getPublishedBreedArticleGroupTeasers(
   const safeLimit = Math.max(1, Math.min(3, Math.trunc(limitPerGroup)));
   const imageColumns = await articleImageProjection(database);
   const rows = await database.prepare(`
-    WITH linked AS (
-      SELECT DISTINCT r.article_id, b.fci_group
-      FROM breed_article_relations r
-      JOIN managed_breeds b ON b.id = r.breed_id
-      WHERE b.status = 'published' AND b.fci_group BETWEEN 1 AND 10
-    ),
-    ranked AS (
+    WITH ${effectiveBreedArticleCtes}, ranked AS (
       SELECT a.*, linked.fci_group,
         ROW_NUMBER() OVER (
           PARTITION BY linked.fci_group
           ORDER BY a.published_at DESC, a.id DESC
         ) AS article_rank
-      FROM linked
+      FROM effective_breed_article_groups linked
       JOIN managed_articles a ON a.id = linked.article_id
       WHERE a.category = 'Plemená'
         AND a.portal_section = 'clanky'
@@ -917,7 +958,7 @@ export async function getPublishedBreedArticleGroupTeasers(
 
 export type BreedArticleArchivePage = { articles: Article[]; total: number; page: number; pageSize: number };
 
-/** An indexed, paginated archive; a group facet requires a real breed relation. */
+/** An indexed, paginated archive; group facets remain non-indexable. */
 export async function getPublishedBreedArticleArchivePage(options: {
   fciGroup?: number;
   query?: string;
@@ -930,9 +971,10 @@ export async function getPublishedBreedArticleArchivePage(options: {
   const database = getD1Binding();
   if (!database) {
     const all = seedArticles.filter(article => article.category === "Plemená" && article.portalSection === "clanky")
-      .filter(article => !query || `${article.title} ${article.excerpt}`.toLocaleLowerCase("sk").includes(query.toLocaleLowerCase("sk")));
-    return { articles: options.fciGroup ? [] : all.slice((page - 1) * pageSize, page * pageSize),
-      total: options.fciGroup ? 0 : all.length, page, pageSize };
+      .filter(article => matchesNewsArchiveSearch(article, query));
+    const matching = options.fciGroup ? all.filter((article) => auditedArticleGroup(article.slug) === options.fciGroup) : all;
+    return { articles: matching.slice((page - 1) * pageSize, page * pageSize),
+      total: matching.length, page, pageSize };
   }
   await ensureArticleStore(database);
   const now = new Date().toISOString();
@@ -941,21 +983,23 @@ export async function getPublishedBreedArticleArchivePage(options: {
     ? options.fciGroup : undefined;
   const groupCondition = validGroup
     ? `AND EXISTS (
-        SELECT 1 FROM breed_article_relations r
-        JOIN managed_breeds b ON b.id = r.breed_id
-        WHERE r.article_id = a.id AND b.status = 'published' AND b.fci_group = ?
+        SELECT 1 FROM effective_breed_article_groups g
+        WHERE g.article_id = a.id AND g.fci_group = ?
       )` : "";
-  const args: (string | number)[] = [now, ...(validGroup ? [validGroup] : []), ...(query ? [`%${query}%`, `%${query}%`] : [])];
-  const searchCondition = query ? "AND (a.title LIKE ? OR a.excerpt LIKE ?)" : "";
+  // Reuse the published news archive’s literal Slovak/Czech search in both COUNT and page reads.
+  const search = buildNewsArchiveSearch(query);
+  const args: (string | number)[] = [now, ...(validGroup ? [validGroup] : []), ...(search?.bindings ?? [])];
+  const searchCondition = search ? `AND ${search.where}` : "";
   const where = `a.category = 'Plemená' AND a.portal_section = 'clanky'
     AND (a.status = 'published' OR (a.status = 'scheduled' AND a.published_at <= ?))
     ${groupCondition}
     ${searchCondition}`;
-  const count = await database.prepare(`SELECT COUNT(*) AS count FROM managed_articles a WHERE ${where}`)
+  const groupCtes = validGroup ? `WITH ${effectiveBreedArticleCtes}` : "";
+  const count = await database.prepare(`${groupCtes} SELECT COUNT(*) AS count FROM managed_articles a WHERE ${where}`)
     .bind(...args).first<{ count: number }>();
   const imageColumns = await articleImageProjection(database);
   const rows = await database.prepare(`
-    SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${imageColumns}
+    ${groupCtes} SELECT ${PUBLIC_ARTICLE_SUMMARY_COLUMNS}, ${imageColumns}
     FROM managed_articles a WHERE ${where}
     ORDER BY a.published_at DESC, a.updated_at DESC, a.id DESC
     LIMIT ? OFFSET ?
@@ -1042,7 +1086,7 @@ export async function getHomepageArticles(): Promise<Article[]> {
       FROM managed_articles
       WHERE status = 'published' OR (status = 'scheduled' AND published_at <= ?)
     )
-    SELECT slug, title, excerpt, category, portal_section, news_category, accent, image_url, image_display, image_focus_x, image_focus_y, thumbnail_display_json, detail_display_json,
+    SELECT slug, title, excerpt, category, portal_section, news_category, accent, image_url, image_display, image_focus_x, image_focus_y, thumbnail_display_json, detail_display_json, image_alt,
       reading_minutes, published_at
     FROM ranked
     WHERE homepage_rank <= 3
@@ -1063,7 +1107,7 @@ const getPublishedArticleUncached = async (slug: string): Promise<PublishedArtic
   const row = await retryTransientPublicRead(async () => database
     .prepare(`SELECT id, slug, title, excerpt, category, portal_section, portal_subpage, news_category,
       status, accent, author, author_profile_id, intro, intro_rich_text_json, takeaway, takeaway_rich_text_json, sources_json, blocks_json,
-      image_url, image_key, ${await articleImageProjection(database)}, image_alt, image_caption, image_credit, image_credit_url, reading_minutes, created_at, updated_at, published_at, created_by,
+      image_url, image_key, ${await articleImageProjection(database, false)}, image_alt, image_caption, image_credit, image_credit_url, reading_minutes, created_at, updated_at, published_at, created_by,
       updated_by, content_updated_at, show_updated_label, seo_title, meta_description,
       canonical_url, noindex, focus_keyword, og_title, og_description, og_image_url, og_image_key
       FROM managed_articles

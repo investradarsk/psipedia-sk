@@ -2238,3 +2238,145 @@ for (const status of ["draft", "published"]) {
   });
 }
 
+
+
+const slugDiagnostic = "Slug už používa iný článok v Psipedii. Zmeň slug v Notione alebo prepojenie vyrieš ručne.";
+
+function draftCollisionFixture() {
+  const h = setup();
+  h.notion.last_edited_time = "2026-12-10T10:02:00Z";
+  h.notion.properties.Stav.select.name = "Draft";
+  const article = {
+    ...h.article, publishedAt: null, category: "Výživa", portalSection: "starostlivost",
+    portalSubpage: "vyziva", relatedBreedIds: [], excerpt: "Pôvodný perex uložený v Admine.",
+    updatedAt: "2026-12-10T10:00:00Z",
+  };
+  return { h, article };
+}
+
+test("stale same-page draft slug diagnostic repairs only an exact committed receipt, never article content", async () => {
+  for (const mode of ["exact", "different-hash", "fresh-admin", "archived-during-reread", "different-id", "unapproved", "unrelated-error"]) {
+    const { h, article } = draftCollisionFixture();
+    h.notion.properties["Sync stav"] = { select: { name: "Chyba" } };
+    h.notion.properties["Sync chyba"] = { rich_text: rich(mode === "unrelated-error" ? "Iná chyba" : slugDiagnostic) };
+    const overrides = {
+      "@/lib/article-store": {
+        getManagedArticleById: async (id) => id === article.id ? article : null,
+        updateManagedArticle: async () => { throw Error("unexpected article update"); },
+        createManagedArticle: async () => { throw Error("unexpected article create"); },
+      },
+      "@/lib/article-promo": { preserveArticlePromoBlocks: (_old, incoming) => incoming },
+    };
+    const hash = await loadWriter(h, overrides, "notionArticlePageContentHash");
+    h.mapping.content_hash = await hash(h.notion, h.blocks, article, null);
+    if (mode === "different-hash") h.mapping.content_hash = "different-revision";
+    if (mode === "fresh-admin") { article.updatedBy = "editor@psipedia.sk"; article.updatedAt = "2026-12-10T11:00:00Z"; }
+    if (mode === "different-id") h.notion.properties["Psipedia ID"].rich_text = rich("999");
+    if (mode === "unapproved") h.notion.properties["Odoslať na Psipedia"].checkbox = false;
+    if (mode === "archived-during-reread") {
+      // The first GET is the sweep target. The second GET is the recheck.
+      let reads = 0;
+      const original = h.fetchMock;
+      h.fetchMock = async (endpoint, options = {}) => {
+        if (new URL(endpoint).pathname === "/v1/pages/" + h.notion.id && (options.method ?? "GET") === "GET" && ++reads === 2) {
+          h.notion.archived = true;
+        }
+        return original(endpoint, options);
+      };
+    }
+    const before = structuredClone(article);
+    const previousMapping = structuredClone(h.mapping);
+    const sweep = await loadWriter(h, overrides, "runNotionArticleSyncSweep", { ...console, error() {}, warn() {} });
+    const result = await sweep({ database: h.db, bindings: h.bindings, targetPageId: h.notion.id });
+    // The existing pending-Admin guard counts a held revision as failed but
+    // must not issue a Notion diagnostic write or overwrite any content.
+    assert.equal(result.unchanged, mode === "fresh-admin" ? 0 : 1, mode);
+    assert.equal(result.failed, mode === "fresh-admin" ? 1 : 0, mode);
+    assert.deepEqual(article, before, mode);
+    assert.deepEqual(h.mapping, previousMapping, mode);
+    assert.equal(h.calls.some(([kind]) => kind === "sql-run"), false, mode);
+    const patches = h.calls.filter(([method]) => method === "PATCH");
+    assert.equal(patches.length, mode === "exact" ? 1 : 0, mode);
+    assert.equal(h.notion.properties["Sync stav"].select.name, mode === "exact" ? "Synchronizované" : "Chyba", mode);
+    if (mode === "exact") {
+      assert.deepEqual(h.notion.properties["Sync chyba"].rich_text, []);
+      assert.equal(h.notion.properties["Psipedia ID"].rich_text[0].plain_text, "123");
+      assert.equal(h.notion.properties["Posledný sync"].date.start, previousMapping.last_synced_at);
+    }
+  }
+});
+
+test("concurrent draft insert loser cannot overwrite a committed same-page receipt or adopt another draft", async () => {
+  for (const mode of ["same-page-same-hash", "no-mapping", "different-hash", "claimed-other-id", "wrong-slug"]) {
+    const { h, article } = draftCollisionFixture();
+    // The incoming page has no ID until the winning worker acknowledges it.
+    h.notion.properties["Psipedia ID"].rich_text = mode === "claimed-other-id" ? rich("999") : [];
+    let committed = false;
+    const originalPrepare = h.db.prepare.bind(h.db);
+    h.db.prepare = (sql) => {
+      if (sql.includes("SELECT article_id, content_hash, last_synced_at FROM article_notion_sync")) {
+        return { bind(pageId) { return { async first() {
+          assert.equal(pageId, h.notion.id);
+          return committed && mode !== "no-mapping" ? { ...h.mapping } : null;
+        } }; } };
+      }
+      if (sql.includes("SELECT id, portal_section FROM managed_articles WHERE slug")) {
+        return { bind() { return { async all() { return { results: [] }; } }; } };
+      }
+      return originalPrepare(sql);
+    };
+    const createConflict = Error("UNIQUE constraint failed: managed_articles.slug");
+    const overrides = {
+      "@/lib/article-store": {
+        getManagedArticleById: async (id) => id === article.id ? article : null,
+        createManagedArticle: async () => {
+          committed = true;
+          if (mode === "wrong-slug") article.slug = "unrelated-draft";
+          throw createConflict;
+        },
+        isArticleSlugConflict: (error) => error === createConflict,
+        updateManagedArticle: async () => { throw Error("unexpected article update"); },
+        deleteManagedArticle: async () => { throw Error("unexpected article deletion"); },
+      },
+    };
+    const hash = await loadWriter(h, overrides, "notionArticlePageContentHash");
+    h.mapping.content_hash = mode === "different-hash" ? "other-content" : await hash(h.notion, h.blocks, undefined, null);
+    const sweep = await loadWriter(h, overrides, "runNotionArticleSyncSweep", { ...console, error() {}, warn() {} });
+    const result = await sweep({ database: h.db, bindings: h.bindings, targetPageId: h.notion.id });
+    assert.equal(committed, true, mode);
+    assert.equal(result.unchanged, mode === "same-page-same-hash" ? 1 : 0, mode);
+    assert.equal(result.failed, mode === "same-page-same-hash" ? 0 : 1, mode);
+    assert.equal(h.calls.some(([kind]) => kind === "sql-run"), false, mode);
+    assert.equal(h.calls.filter(([method]) => method === "PATCH").length, mode === "same-page-same-hash" ? 0 : 1, mode);
+    if (mode !== "same-page-same-hash")
+      assert.equal(h.notion.properties["Sync chyba"].rich_text[0].plain_text, slugDiagnostic, mode);
+  }
+});
+
+
+test("review-only Notion page with send checked and no ID does not create an Admin draft", async () => {
+  const { h } = draftCollisionFixture();
+  h.notion.properties.Stav.select.name = "Na kontrolu";
+  h.notion.properties["Psipedia ID"].rich_text = [];
+  h.notion.properties["Odoslať na Psipedia"].checkbox = true;
+  const originalPrepare = h.db.prepare.bind(h.db);
+  h.db.prepare = (sql) => {
+    if (sql.includes("SELECT article_id, content_hash, last_synced_at FROM article_notion_sync") ||
+        sql.includes("SELECT id FROM managed_articles WHERE slug = ? AND status = 'published'")) {
+      return { bind() { return { async first() { return null; } }; } };
+    }
+    return originalPrepare(sql);
+  };
+  const sweep = await loadWriter(h, {
+    "@/lib/article-store": {
+      getManagedArticleById: async () => { throw Error("unexpected mapped article"); },
+      createManagedArticle: async () => { throw Error("review-only must not create"); },
+      updateManagedArticle: async () => { throw Error("review-only must not update"); },
+    },
+  }, "runNotionArticleSyncSweep", { ...console, error() {} });
+  const result = await sweep({ database: h.db, bindings: h.bindings, targetPageId: h.notion.id });
+  assert.equal(result.unchanged, 1);
+  assert.equal(result.created, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(h.calls.some(([kind]) => kind === "sql-run" || kind === "PATCH"), false);
+});

@@ -3,7 +3,7 @@ import type { DirectoryCategorySlug, PublicDirectoryProfile } from "@/lib/direct
 import type { ImageDisplayConfig } from "@/lib/image-display";
 import { readDirectoryPublicContacts } from "./directory-profile-metadata.ts";
 import { detailFields, relationFields, directoryPublicEditorFieldLabels, directoryPublicFactLabels, isDirectoryPublicMetadataField, readDirectoryPublicMetadataValue, readDirectoryPublicMetadataSource } from "./directory-public-facts.ts";
-import { publicLocationValue } from "./public-location.ts";
+import { publicAddressValue, publicLocationValue } from "./public-location.ts";
 import type { PublicRelatedBreed } from "@/lib/content-relations";
 
 export type DirectoryDetailFact = { label: string; value: string };
@@ -236,12 +236,49 @@ function splitDirectoryPhoneContacts(raw: string | null): DirectoryDetailPhone[]
   });
 }
 
+const emergencyReferenceLabel = "Starší údaj o pohotovosti (overte telefonicky)";
+// Null means no explicit V3 row; unavailable means the read failed. Undefined
+// on the optional public presentation argument keeps editorial previews intact.
+export type DirectoryEmergencyPublicChoice = "yes" | "no" | null | "unavailable";
+
+/** Explicit V3 is the listing/map authority. Keep a differing historical
+ * fact visible as a clearly qualified reference; never turn unknown into no
+ * or infer a positive filter result from an old fact or description. */
+export function presentDirectoryEmergencyFacts(
+  facts: DirectoryDetailFact[],
+  choice: DirectoryEmergencyPublicChoice,
+): DirectoryDetailFact[] {
+  const historical = facts.find(fact => fact.label === "Pohotovosť");
+  const replaceHistorical = (replacement: DirectoryDetailFact[]) =>
+    historical ? facts.flatMap(fact => fact === historical ? replacement : [fact])
+      : [...facts, ...replacement];
+  if (choice === "yes" || choice === "no") {
+    const value = choice === "yes" ? "Áno" : "Nie";
+    return replaceHistorical([
+      { label: "Pohotovosť", value },
+      ...(historical && historical.value.toLocaleLowerCase("sk") !== value.toLocaleLowerCase("sk")
+        ? [{ label: emergencyReferenceLabel, value: historical.value }] : []),
+    ]);
+  }
+  // V3 intentionally stores no row for unknown. Distinguish that from a
+  // failed read, and don't create an empty health panel without any known fact.
+  if (!historical) return facts;
+  const value = choice === null ? "Neznáme (bez explicitnej voľby V3)"
+    : "Údaj filtra nie je dostupný";
+  return replaceHistorical([
+    { label: "Pohotovosť", value },
+    ...(historical ? [{ label: emergencyReferenceLabel, value: historical.value }] : []),
+  ]);
+}
+
 export function getDirectoryDetailPresentation(
   profile: PublicDirectoryProfile,
+  publicEmergencyChoice?: DirectoryEmergencyPublicChoice,
 ): DirectoryDetailPresentation {
-  const publicAddress =
+  const publicAddress = publicAddressValue(
     profile.address.trim() ||
-    (profile.formattedServiceAddress ? profile.formattedServiceAddress.replace(/\n/g, ", ") : "");
+    (profile.formattedServiceAddress ? profile.formattedServiceAddress.replace(/\n/g, ", ") : ""),
+  );
   const publicContacts = readDirectoryPublicContacts(profile.importData, profile.websiteUrl ?? "");
   const phones = splitDirectoryPhoneContacts(usefulDirectoryDetailValue(publicContacts.phone));
   const rawEmail = usefulDirectoryDetailValue(publicContacts.email);
@@ -264,11 +301,14 @@ export function getDirectoryDetailPresentation(
   const navigationUrl = null;
   // Public detail and Admin provenance use the same canonical-first resolver.
   // Explicitly cleared values must not reactivate historical imported aliases.
-  const facts = directoryLegacyPublicFactSources(profile).map(({ label, value }) => ({ label, value }));
+  const legacyFacts = directoryLegacyPublicFactSources(profile).map(({ label, value }) => ({ label, value }));
+  const facts = profile.category === "veterinari" && publicEmergencyChoice !== undefined
+    ? presentDirectoryEmergencyFacts(legacyFacts, publicEmergencyChoice)
+    : legacyFacts;
   // Public organization/focus fields must not turn a veterinary profile into
   // a false "equipment and care" panel when no veterinary facts are present.
   const veterinaryFacts = facts.filter(fact =>
-    (detailFields.veterinari ?? []).includes(fact.label));
+    (detailFields.veterinari ?? []).includes(fact.label) || fact.label === emergencyReferenceLabel);
   const health = profile.category === "veterinari" && veterinaryFacts.length > 0
     ? {
         variant: "veterinari" as const,

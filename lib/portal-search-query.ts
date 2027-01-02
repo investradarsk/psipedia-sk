@@ -114,6 +114,17 @@ export function normalizePortalSearch(value: string) {
     .replace(/\s+/g, " ");
 }
 
+/** A documented livestock service is not evidence that a provider treats dogs. */
+export function veterinarySearchScopeNote(description: string, services = "") {
+  const documented = normalizePortalSearch(`${description} ${services}`);
+  const livestock = /\b(?:hospodarsk\w* zvierat\w*|velkochov\w*|hovadzi\w* dobyt\w*|dobyt(?:ok|ka|ku|kom))\b/.test(documented);
+  if (!livestock) return "";
+  const companion = /\b(?:spolocensk\w*(?: aj hospodarsk\w*)? zvierat\w*|ps(?:y|ov|om|ami|och)|pes|psa)\b/.test(documented);
+  return companion
+    ? "Profil uvádza aj služby pre hospodárske zvieratá."
+    : "Profil uvádza služby pre hospodárske zvieratá. Overte si, či ošetruje aj psy.";
+}
+
 export function tokenizePortalSearch(value: string) {
   return normalizePortalSearch(value).split(" ").filter(Boolean).slice(0, SEARCH_MAX_TOKENS);
 }
@@ -148,17 +159,36 @@ const locationAliasMap = (() => {
   for (const region of SLOVAK_REGIONS) {
     set(region, { level: "region", city: "", district: "", region });
     set(region.replace(/ kraj$/, ""), { level: "region", city: "", district: "", region });
+    const regionName = region.replace(/ kraj$/, "");
+    const value = { level: "region", city: "", district: "", region } as const;
+    set(`kraj ${region}`, value);
+    set(`kraj ${regionName}`, value);
+    set(`${normalizePortalSearch(regionName).replace(/y$/, "om")} kraji`, value);
   }
   for (const [region, districts] of Object.entries(SLOVAK_DISTRICTS_BY_REGION)) {
     for (const district of districts) {
       set(district, { level: "district", city: "", district, region });
+      for (const alias of locationInflections(district)) {
+        set(`okres ${alias}`, { level: "district", city: "", district, region });
+        set(`okrese ${alias}`, { level: "district", city: "", district, region });
+      }
       for (const city of SLOVAK_MUNICIPALITIES_BY_DISTRICT[district] ?? []) {
-        for (const alias of locationInflections(city)) set(alias, { level: "city", city, district, region });
+        for (const alias of locationInflections(city)) {
+          const value = { level: "city", city, district, region } as const;
+          set(alias, value);
+          set(`mesto ${alias}`, value);
+          set(`meste ${alias}`, value);
+        }
       }
     }
   }
   for (const item of SPECIAL_CITY_LOCATIONS) {
-    for (const alias of locationInflections(item.city)) set(alias, { level: "city", ...item });
+    for (const alias of locationInflections(item.city)) {
+      const value = { level: "city", ...item } as const;
+      set(alias, value);
+      set(`mesto ${alias}`, value);
+      set(`meste ${alias}`, value);
+    }
   }
   return map;
 })();

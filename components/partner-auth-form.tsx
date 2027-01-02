@@ -13,6 +13,7 @@ type Props = {
 export function PartnerAuthForm({ mode, siteKey, returnTo = null }: Props) {
   const [email, setEmail] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const onToken = useCallback((token: string) => setTurnstileToken(token), []);
@@ -40,6 +41,9 @@ export function PartnerAuthForm({ mode, siteKey, returnTo = null }: Props) {
         text: error instanceof Error ? error.message : "Prihlasovací odkaz sa nepodarilo vyžiadať.",
       });
     } finally {
+      // Each request may consume the single-use token even if it fails.
+      setTurnstileToken("");
+      setTurnstileAttempt((attempt) => attempt + 1);
       setSending(false);
     }
   }
@@ -60,6 +64,7 @@ export function PartnerAuthForm({ mode, siteKey, returnTo = null }: Props) {
       </label>
 
       <PartnerTurnstile
+        key={turnstileAttempt}
         siteKey={siteKey}
         action="partner_auth_request"
         onToken={onToken}

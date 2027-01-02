@@ -40,8 +40,8 @@ test('clamped pagination keeps date, location, sort, type route and calendar URL
 });
 
 test('D1 search normalization preserves foreign accents, combining marks, case and empty-field boundaries', () => {
-    for (const value of ['ŽILINSKÁ', 'Crème brûlée ÖÜ Ñ Ā Ǎ', 'Z\u030cilina', 'ΕΛΛΆΔΑ Москва', '한글']) {
-        const row = database.prepare(`SELECT ${eventSearchSql('?')} AS normalized`).get(value, value, value);
+    for (const value of ['ŽILINSKÁ', 'Crème brûlée ÖÜ Ñ Ā Ǎ', 'Z\u030cilina', 'ΕΛΛΆΔΑ Москва', '한글', 'Košice – “výcvik” 🐕', 'ŁÓDŹ – tréning', 'A\u2000B', 'A\u2001B']) {
+        const row = database.prepare(`SELECT ${eventSearchSql('?')} AS normalized`).get(value);
         assert.equal(row.normalized, normalizeEventSearch(value));
     }
     assert.equal(read({ q: 'Výstavisko Žilina', termin: 'vsetky' }).total, 301);
@@ -120,4 +120,29 @@ test('combined search stays below the D1 SQL statement size limit', () => {
   const filters = parseEventListing({q:'pes',mesto:'zilina',region:'Žilinský kraj',mesiac:'2026-10',od:'2026-10-01',do:'2026-10-31'},'Výstava');
   const sql = eventListingSql(filters,'2026-10-11');
   assert.ok(Buffer.byteLength(sql.where + sql.order) < 99000);
+});
+
+test('195 realistic event excerpts with punctuation stay fast and preserve complete accented search', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(database.prepare("SELECT sql FROM sqlite_master WHERE name='managed_events'").get().sql);
+  const put = db.prepare(`INSERT INTO managed_events
+    (id,title,excerpt,event_type,venue,address,city,region,organizer,status,start_date,start_time,cancelled)
+    VALUES(?, 'Seminár – praktický výcvik', ?, 'Seminár', 'Klubové cvičisko', 'Hlavná ulica', ?, 'Košický kraj', 'Psí klub', 'published', '2027-01-03', '09:00', 0)`);
+  const common = 'Odborné podujatie – počas tréningu sa účastníci naučia dôležité zásady. „Bezpečný výcvik“ 🐕. '.repeat(15);
+  for (let id = 1; id <= 195; id++) put.run(id, common + (id === 1 ? ' ŁÓDŹ' : ''), 'Košice');
+  put.run(196, common, 'Žilina');
+  const read = query => {
+    const sql = eventListingSql(parseEventListing({ q: query, termin: 'vsetky' }), '2027-01-01');
+    return db.prepare(`SELECT COUNT(*) AS count FROM managed_events WHERE ${sql.where}`).get(...sql.values).count;
+  };
+  // Regression guard with a generous margin: the old recursive scan took
+  // ~46 seconds for this corpus even when no true Unicode fallback was needed.
+  const started = performance.now();
+  assert.equal(read('Košice'), 195);
+  assert.equal(read('kosice'), 195);
+  assert.equal(read('KOŠICE'), 195);
+  assert.equal(read('Łódź'), 1);
+  assert.equal(read('%'), 0);
+  assert.ok(performance.now() - started < 9000, 'common punctuation must not trigger per-character recursion across all long rows');
+  db.close();
 });

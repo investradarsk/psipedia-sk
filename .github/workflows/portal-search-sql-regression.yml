@@ -1,0 +1,29 @@
+name: Portal search SQL regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/portal-search.ts'
+      - 'lib/portal-search-query.ts'
+      - 'tests/portal-search.test.mjs'
+      - 'tests/public-live-search.test.mjs'
+      - '.github/workflows/portal-search-sql-regression.yml'
+concurrency:
+  group: portal-search-sql-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  sql-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      # Bounded PR validation skips the full npm test suite; execute the actual
+      # SQLite query and existing rank/scope contracts here, without production D1.
+      - run: npm run test:search

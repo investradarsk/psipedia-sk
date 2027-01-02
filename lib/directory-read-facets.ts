@@ -32,6 +32,38 @@ export type DirectorySourceFacetExpressions = {
 
 const districtExpression = directoryEffectiveDistrictSql();
 
+/** A selected location stays an actual predicate even when another filter
+ * leaves no matching options. Availability of a dropdown choice is not
+ * validity of the user's requested location. Never broaden on zero results. */
+export function directoryLocationSelectionWhere(filters: {
+  region: string; district: string; city: string;
+}) {
+  const clauses: string[] = [];
+  const bindings: string[] = [];
+  if (filters.region) {
+    clauses.push("(region = ? OR region = ?)");
+    bindings.push(filters.region, filters.region.replace(/ kraj$/, ""));
+  }
+  if (filters.district) {
+    const match = directoryLocationMatch("district", districtExpression, filters.district);
+    clauses.push(match.sql);
+    bindings.push(...match.values);
+  }
+  if (filters.city) {
+    const match = directoryLocationMatch("city", "city", filters.city);
+    clauses.push(match.sql);
+    bindings.push(...match.values);
+  }
+  return { clauses, bindings };
+}
+
+/** Keep an unavailable selection visible and clearable in the native select. */
+export function retainDirectoryLocationSelection<T extends string>(
+  available: T[], selected: T | "",
+): T[] {
+  return selected && !available.includes(selected) ? [...available, selected] : available;
+}
+
 /**
  * A single scan replaces three DISTINCT scans with different location scopes.
  * Placeholder order matters: SELECT CASE bindings precede the WHERE bindings.
