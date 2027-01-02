@@ -121,6 +121,19 @@ export function serializeMapUiFilters(filters: MapUiFilters) {
   return params;
 }
 
+/** Preserve the service search even for profiles without a verified pin. */
+export function mapDirectoryHref(filters: MapUiFilters) {
+  if (filters.category && filters.category !== "services") return undefined;
+  const category = filters.category === "services" && getDirectoryCategory(filters.subcategory);
+  const path = category ? "/adresar/" + category.slug : "/adresar";
+  const params = serializeMapUiFilters(filters);
+  for (const key of ["category", "subcategory", "eventTiming", "eventType", "search"]) {
+    params.delete(key);
+  }
+  if (filters.search.trim()) params.set("q", filters.search.trim());
+  return params.size ? path + "?" + params.toString() : path;
+}
+
 export function mapFiltersFromSearchParams(searchParams: URLSearchParams) {
   const raw: Record<string, string> = {};
   for (const key of shareableKeys) {

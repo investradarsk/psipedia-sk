@@ -17,7 +17,7 @@ export function ZverolinkaBanner({ placement }: { placement: ZverolinkaPlacement
         </svg>
         <span className={styles.copy}>
           <span className={styles.kicker}>Rýchla pomoc</span>
-          <strong>Našli ste zviera v núdzi?</strong>
+          <strong>Našiel si zviera v núdzi?</strong>
           <span>Zverolinka poradí, ako pomôcť.</span>
         </span>
         <span className={styles.action}>Získať pomoc <span aria-hidden="true">↗</span></span>

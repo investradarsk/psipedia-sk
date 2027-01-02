@@ -55,6 +55,13 @@ export default async function BreedsPage({ searchParams }: Props) {
       return {};
     }),
   ]);
+  const featuredSlugs = new Set(breedArticles.map((article) => article.slug));
+  const distinctGroups = Object.fromEntries(
+    Object.entries(groupArticles).map(([group, articles]) => [
+      group,
+      articles.filter((article: (typeof breedArticles)[number]) => !featuredSlugs.has(article.slug)),
+    ]),
+  );
   const rawSearchParams = await searchParams;
   const breedSection = portalSection ?? portalSections.find((section) => section.slug === "plemena") ?? null;
   const initialFilters = parseBreedAtlasFilters(rawSearchParams);
@@ -105,7 +112,7 @@ export default async function BreedsPage({ searchParams }: Props) {
           <AffiliateRotatingBanner placement="horizontal" />
           <section className="page-body">
             <PublicContentShell variant="listing">
-            <BreedBrowser key={breedAtlasHref(initialFilters)} breeds={breeds} groups={fciGroups} groupArticles={groupArticles} initialFilters={initialFilters} hidePrimarySearch actions={breedSection ? (
+            <BreedBrowser key={breedAtlasHref(initialFilters)} breeds={breeds} groups={fciGroups} groupArticles={distinctGroups} initialFilters={initialFilters} hidePrimarySearch actions={breedSection ? (
               <section className={styles.atlasActions} aria-label="Porovnanie plemien a kluby" data-breed-primary-actions>
                 <Link href="/porovnat-plemena" className={styles.compareAction}>
                   Porovnať plemená <ArrowIcon size={17} />

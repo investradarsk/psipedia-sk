@@ -214,7 +214,7 @@ export async function EventsPage({
             <div className={styles.eventCategoryNavigator} data-event-category-navigation>
               <PublicCategorySection
                 eyebrow="Kategórie podujatí"
-                title="Vyberte, čo vás zaujíma"
+                title="Vyber, čo ťa zaujíma"
                 id="events-categories-heading"
               >
                 {!isMainListing ? (

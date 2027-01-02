@@ -18,16 +18,16 @@ export function MapConsentState({
   return (
     <div className={styles.state} data-public-map-consent data-testid={testId}>
       <strong>{alreadyGranted ? "Zobraziť interaktívnu Google mapu?" : "Načítať interaktívnu Google mapu?"}</strong>
-      <p>{alternative} {alreadyGranted ? "Mapu načítame až po kliknutí." : "Mapu načítame až po vašom povolení."}</p>
+      <p>{alternative} {alreadyGranted ? "Mapu načítame až po kliknutí." : "Mapu načítame až po tvojom povolení."}</p>
       <PublicActionButton type="button" onClick={onGrant}>
         {alreadyGranted ? "Zobraziť Google mapu" : "Povoliť Google Maps"}
       </PublicActionButton>
       <small>
-        Použitím mapy súhlasíte s{" "}
+        Použitím mapy súhlasíš s{" "}
         <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noreferrer">
           podmienkami Google Maps
         </a>
-        . Pozrite si{" "}
+        . Pozri si{" "}
         <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">
           ochranu súkromia Google
         </a>

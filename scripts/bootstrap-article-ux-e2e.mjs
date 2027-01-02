@@ -369,13 +369,14 @@ async function upsertArticle(baseUrl, fixture) {
 }
 
 async function seedPopularity(baseUrl) {
+  // Six eligible items keep five after the current article is excluded.
   const rankedFixtures = [
-    ["e2e-sidebar-article-1", 7],
-    ["e2e-sidebar-article-2", 6],
-    ["e2e-sidebar-article-3", 5],
-    ["ako-vybrat-granule-bez-marketingovych-mytov", 4],
-    ["e2e-vyskum-psov-2026", 3],
-    ["e2e-zaujimavost-psov-2026", 2],
+    ["e2e-sidebar-article-1", 15],
+    ["e2e-sidebar-article-2", 14],
+    ["e2e-sidebar-article-3", 13],
+    ["ako-vybrat-granule-bez-marketingovych-mytov", 12],
+    ["e2e-vyskum-psov-2026", 11],
+    ["e2e-zaujimavost-psov-2026", 10],
   ];
 
   for (const [articleSlug, reads] of rankedFixtures) {

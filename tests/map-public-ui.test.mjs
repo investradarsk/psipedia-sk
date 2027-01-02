@@ -13,6 +13,7 @@ import {
   detailMapCommandForItems,
   isApproximateMapItem,
   mapClusterTarget,
+  mapDirectoryHref,
   mapFiltersForCategory,
   mapFiltersForDistrict,
   mapFiltersForRegion,
@@ -257,4 +258,24 @@ test("mobile map keeps rendering and filtering local, 44px controls and a dismis
   assert.match(css, /max-width: 360px/);
   assert.match(css, /min-height: 44px/);
   assert.match(css, /overflow-x: clip/);
+});
+
+test("directory fallback preserves the map service and location without passing map-only fields", () => {
+  assert.equal(mapDirectoryHref(EMPTY_MAP_FILTERS), "/adresar");
+  const filters = {
+    ...EMPTY_MAP_FILTERS,
+    category: "services",
+    subcategory: "veterinari",
+    search: "Psí salón Luky",
+    city: "Zlaté Moravce",
+    district: "Zlaté Moravce",
+  };
+  const url = new URL(mapDirectoryHref(filters), "https://psipedia.sk");
+  assert.equal(url.pathname, "/adresar/veterinari");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    city: filters.city,
+    district: filters.district,
+    q: filters.search,
+  });
+  assert.equal(mapDirectoryHref({ ...filters, category: "events" }), undefined);
 });

@@ -137,7 +137,7 @@ export async function HelpOverview({
             }
             eyebrow="Praktická pomoc"
             title="Pomoc psom"
-            intro="Adopcie, útulky, dočasná opatera, zbierky a stratené psy. Vyberte si kategóriu alebo hľadajte priamo."
+            intro="Adopcie, útulky, dočasná opatera, zbierky a stratené psy. Vyber si kategóriu alebo hľadaj priamo."
             visual={heroVisual}
             portalSearchSlot={
               <HomePortalSearch
@@ -164,7 +164,7 @@ export async function HelpOverview({
           <PublicContentShell variant="landing">
             <PublicCategorySection
               eyebrow="Kategórie pomoci"
-              title="Vyberte, čo chcete riešiť"
+              title="Vyber, čo chceš riešiť"
               id="help-categories-heading"
             >
               <PublicHelpCategoryNav items={sections.map((section) => ({

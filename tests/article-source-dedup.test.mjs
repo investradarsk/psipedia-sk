@@ -41,7 +41,7 @@ test("a plain article section mentioning a source URL is not treated as a biblio
   ]);
   assert.equal(plan.sourceBlocks.length, 1);
   const detail = readFileSync(new URL("../components/article-detail.tsx", import.meta.url), "utf8");
-  assert.match(detail, /planCollapsibleArticleSources\(publicBlocks\)/);
+  assert.match(detail, /planCollapsibleArticleSources\(publicBlocks, imageCreditHref\)/);
   assert.match(detail, /data-article-sources/);
 });
 

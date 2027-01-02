@@ -194,8 +194,8 @@ export async function ReviewsHub({
           <PublicContentShell variant="landing">
             <PublicLandingSectionHeading
               eyebrow="Kategórie recenzií"
-              title="Vyberte, čo chcete pozrieť"
-              description="Vyberte všetky recenzie, produkty, služby alebo e-shopy."
+              title="Vyber, čo chceš pozrieť"
+              description="Vyber všetky recenzie, produkty, služby alebo e-shopy."
               id="reviews-mode-heading"
             />
             <PublicSubcategoryNavigator
@@ -299,7 +299,7 @@ export async function ReviewsHub({
               <PublicLandingSectionHeading
                 eyebrow="Skúsenosti používateľov"
                 title={view === "all" ? "Najnovšie recenzie služieb" : "Hodnotenia služieb pre psov"}
-                description="Vyberte kategóriu a porovnajte skúsenosti používateľov. Do priemeru sa započítavajú iba zverejnené recenzie Psipedia. Recenzie bez e-mailového overenia prechádzajú moderáciou a sú označené."
+                description="Vyber kategóriu a porovnaj skúsenosti používateľov. Do priemeru sa započítavajú iba zverejnené recenzie Psipedia. Recenzie bez e-mailového overenia prechádzajú moderáciou a sú označené."
               />
               {view === "all" ? (profileReviews.length ? (
                 <div className={styles.reviewGrid}>

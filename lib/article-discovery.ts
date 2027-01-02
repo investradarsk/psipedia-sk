@@ -82,7 +82,7 @@ export function mergePopularContent(
   const count = (item: ArticleDiscoveryPopularItem) =>
     item.contentType === "profile" ? item.qualifiedViews ?? 0 : item.qualifiedReads ?? 0;
   return [...articles, ...profiles]
-    .filter((item) => Number.isFinite(count(item)) && count(item) > 0)
+    .filter((item) => Number.isFinite(count(item)) && count(item) >= 10)
     .sort((a, b) => count(b) - count(a) || a.href.localeCompare(b.href))
     .slice(0, Math.max(1, Math.min(20, Math.trunc(limit))));
 }

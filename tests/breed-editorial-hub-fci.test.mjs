@@ -15,7 +15,9 @@ const collection = source("components/breed-article-collection.tsx");
 
 test("atlas previews three breed articles after the club banner in the results column", () => {
   assert.match(atlas, /category: "Plemená", limit: 3/);
-  assert.match(atlas, /<BreedBrowser[\s\S]*groupArticles=\{groupArticles\}/);
+  assert.match(atlas, /const featuredSlugs = new Set\(breedArticles\.map\(\(article\) => article\.slug\)\)/);
+  assert.match(atlas, /Object\.entries\(groupArticles\)\.map[\s\S]*?!featuredSlugs\.has\(article\.slug\)/);
+  assert.match(atlas, /<BreedBrowser[\s\S]*groupArticles=\{distinctGroups\}/);
   const banner = atlas.indexOf('eyebrow="Hľadáš klub svojho plemena?"');
   const section = atlas.indexOf('id="clanky-o-plemenach"');
   const browserEnd = atlas.indexOf('</BreedBrowser>');
