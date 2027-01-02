@@ -130,7 +130,13 @@ try {
             .catch(() => "")
         ).slice(0, 600),
       );
-      console.error(`Width ${width}, stage ${stage}: ${err.message}`);
+      const diagnostic = `Width ${width}, stage ${stage}: ${err.message}`;
+      console.error(diagnostic);
+      // GitHub annotations expose the failing assertion without an authenticated log download.
+      if (process.env.GITHUB_ACTIONS === "true") {
+        const escaped = diagnostic.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+        console.log(`::error title=Trainer acceptance::${escaped.slice(0, 1500)}`);
+      }
       process.exitCode = 1;
     } finally {
       await page.close();
