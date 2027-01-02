@@ -152,6 +152,12 @@ test("legacy scripts retain static test and command parity", () => {
         ...expand(baseline, name).filter((entry) => !retiredProfileSyncEntries.has(entry)),
         ...(name === "test" ? [...addedPersonalToolEntries, ...addedPrintifyEntries, "node --experimental-strip-types --test|tests/dog-voice-lab.test.mjs"] : []),
         ...(["test", "test:article-ux"].includes(name) ? addedArticleAdoptionCardEntries : []),
+        ...(["test", "test:facebook-images-ui"].includes(name)
+          ? ["node --experimental-strip-types --test|tests/facebook-community-template.test.mjs"]
+          : []),
+        ...(["test", "test:functional-audit"].includes(name)
+          ? ["node --experimental-strip-types --test|tests/public-directory-content.test.mjs"]
+          : []),
         ...(["test", "test:config"].includes(name)
           ? ["node --experimental-strip-types --test|tests/admin-profile-editor-href.test.mjs"]
           : []),

@@ -18,6 +18,7 @@ import {
   photoOverlayStart,
 } from "./facebook-photo-overlay";
 import styles from "./admin-facebook-graphic-editor.module.css";
+import {communityGraphicPreset} from "./facebook-community-template";
 import {readStudioTemplates,writeStudioTemplates,readStudioProject,writeStudioProject,type StudioTemplate} from "./facebook-studio-storage";
 
 type Template = GraphicTemplate | "profile";
@@ -30,6 +31,7 @@ const TEMPLATES: { id: Template; name: string; description: string }[] = [
   {id:"clean",name:"04 · Čistá kompozícia",description:"Minimalistická fotografia a svetlá textová karta"},
   {id:"split",name:"05 · Delená kompozícia",description:"Fotografia s oddelenou tmavozelenou spodnou sekciou"},
   {id:"profile",name:"06 · Predstavujeme profil",description:"Jednotná grafika s hlavným obrázkom profilu"},
+  {id:"community",name:"07 · Komunitná výzva",description:"Veľký krémový nadpis, tehlová linka, fotografia a psipedia.sk dole"},
 ];
 const SHAPE_OPTIONS: {kind:GraphicShapeKind;label:string;icon:string;width:number;height:number;radius:number}[]=[
   {kind:"rectangle",label:"Obdĺžnik",icon:"▰",width:540,height:260,radius:0},
@@ -416,7 +418,7 @@ export function AdminFacebookGraphicEditor({
     window.addEventListener("keydown",handle);return()=>window.removeEventListener("keydown",handle);
   },[selectedTemplate,busy,undo,redo,tool,shape,extra,settings,changeSettings]);
 
-  const onDrop = useCallback((accepted: File[], rejected: { errors: { message: string }[] }[]) => {
+  const onDrop = useCallback((accepted: File[], rejected: { errors: readonly { message: string }[] }[]) => {
     if (rejected.length) { setError("Použi fotografiu JPG, PNG alebo WebP do 8 MB."); return; }
     if (accepted[0]) { setPhoto(accepted[0]); setError(""); }
   }, []);
@@ -562,7 +564,10 @@ export function AdminFacebookGraphicEditor({
             <button key={item.id} type="button" className={selectedTemplate === item.id ? styles.selected : ""}
               aria-pressed={selectedTemplate === item.id} onClick={()=>{
                 setSelectedTemplate(item.id);
-                if(item.id!=="profile")set("template",item.id);
+                if(item.id==="community"){
+                  if(settings.template!=="community")changeSettings(communityGraphicPreset(settings));
+                  setSelectedExtra(null);setSelectedShape(null);
+                }else if(item.id!=="profile")set("template",item.id);
               }}>
               <strong>{item.name}</strong><small>{item.description}</small>
             </button>)}</div>
@@ -807,7 +812,7 @@ export function AdminFacebookGraphicEditor({
               <option value="contain">Zobraziť celý obrázok – vhodné pre logá a plagáty</option>
             </select>
           </label>
-          {settings.template === "gradient" ? (
+          {settings.template === "gradient" || settings.template === "community" ? (
             <>
               <label>
                 Intenzita stmavenia · {settings.overlay}%
@@ -819,7 +824,7 @@ export function AdminFacebookGraphicEditor({
                 <input type="color" value={photoOverlayColor(settings.overlayColor)}
                   onChange={(event) => set("overlayColor", event.target.value)} />
               </label>
-              <label>
+              {settings.template === "gradient" && <><label>
                 Začiatok prechodu · {photoOverlayStart(settings.overlayStart)} % odhora
                 <input type="range" min="0" max={MAX_PHOTO_OVERLAY_START}
                   value={photoOverlayStart(settings.overlayStart)}
@@ -828,7 +833,8 @@ export function AdminFacebookGraphicEditor({
               </label>
               <p className={styles.hint} id="facebook-photo-overlay-start-hint">
                 Posun doprava zníži začiatok prechodu bližšie k spodnému okraju.
-              </p>
+              </p></>}
+              {settings.template === "community" && <p className={styles.hint}>Stmavenie hore a dole ponechá stred fotografie čistý.</p>}
             </>
           ) : (
             <p className={styles.hint}>Farebný prechod používa šablóna Redakčná fotografia.</p>
@@ -836,17 +842,18 @@ export function AdminFacebookGraphicEditor({
         </fieldset>}
         {selectedTemplate!=="profile"&&<fieldset disabled={busy||!projectReady} data-panel="logo">
           <legend>4. Logo Psipedia · voľná pozícia</legend>
-          <p className={styles.hint}>Vyber jeden z troch variantov rovnakého loga. Potiahni ho priamo v náhľade prstom alebo myšou na ľubovoľné miesto.</p>
+          <p className={styles.hint}>Vyber variant značky Psipedia. Potiahni ho priamo v náhľade prstom alebo myšou na ľubovoľné miesto.</p>
           <div className={styles.logoStyles}>
             {([
               ["pill", "01 · Logo na krémovom podklade"],
               ["wordmark", "02 · Logo bez podkladu"],
               ["mark", "03 · Len symbol labky"],
+              ["text", "04 · Len text psipedia.sk"],
             ] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={settings.logoStyle===value}
               className={settings.logoStyle===value?styles.selected:""} onClick={()=>set("logoStyle",value)}>
-              <span className={styles.logoThumb + " " + (value==="wordmark"?styles.logoThumbDark:"")}>
-                <img className={styles.logoThumbMark} src="/favicon.svg" alt="" aria-hidden="true" />
-                {value!=="mark"&&<span className={styles.logoThumbName}>psipedia<span>.sk</span></span>}
+              <span className={styles.logoThumb + " " + (value==="wordmark"||value==="text"?styles.logoThumbDark:"")}>
+                {value!=="text"&&<img className={styles.logoThumbMark} src="/favicon.svg" alt="" aria-hidden="true" />}
+                {value==="text"?<strong>psipedia.sk</strong>:value!=="mark"&&<span className={styles.logoThumbName}>psipedia<span>.sk</span></span>}
               </span>
               <small>{label}</small>
             </button>)}
