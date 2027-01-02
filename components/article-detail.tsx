@@ -6,7 +6,7 @@ import { PublicPhotoSwipeEnhancer } from "@/components/public-visual-system/publ
 import { PublicPhotoLightboxLink } from "@/components/public-visual-system/public-photo-gallery";
 import { ArticleBlocks } from "@/components/article-blocks";
 import { BookOpen } from "lucide-react";
-import { planCollapsibleArticleSources } from "@/lib/article-source-dedup";
+import { splitPhotoLicense, planCollapsibleArticleSources } from "@/lib/article-source-dedup";
 import { ARTICLE_PARTNER_DISCLOSURE, prepareArticlePartnerDisclosure } from "@/lib/article-affiliate-disclosure";
 import { responsiveMediaSrcSet } from "@/lib/responsive-media";
 import { hasCompletePublicPhotoCredit } from "@/lib/public-editorial-guard";
@@ -119,6 +119,7 @@ export function ArticleDetail({
     : null;
   const canonical = absoluteUrl(article.seo?.canonicalUrl || articleHref(article));
   const image = article.image ? absoluteUrl(article.image) : undefined;
+  const {credit, license} = splitPhotoLicense(article.imageCredit);
   const imageCreditHref = safeExternalImageCreditUrl(article.imageCreditUrl);
   const showImageMeta = Boolean(
     article.image && (article.imageCaption || article.imageCredit || imageCreditHref),
@@ -137,7 +138,7 @@ export function ArticleDetail({
   const takeawayDocument = article.takeawayRichText ?? legacyRichTextToDocument(article.takeaway);
   // Remove legacy inline disclosure from the public article only. Notion/D1 remain unchanged.
   const { blocks: publicBlocks, showDisclosure } = prepareArticlePartnerDisclosure(blocks, introDocument, takeawayDocument);
-  const { contentBlocks, manualBlocks, sourceBlocks, sourceCount } = planCollapsibleArticleSources(publicBlocks);
+  const { contentBlocks, manualBlocks, sourceBlocks, sourceCount } = planCollapsibleArticleSources(publicBlocks, imageCreditHref);
   const showTakeaway = editorialRichTextPlainText(takeawayDocument).length > 0;
   const headings = articleBlockHeadings(contentBlocks);
   const tocHeadings = headings.filter((heading) => heading.level === 2);
@@ -291,7 +292,7 @@ export function ArticleDetail({
                           <time dateTime={article.updatedDateIso}>{article.updatedDate}</time>
                         </span>
                       ) : null}
-                      {typeof qualifiedReads === "number" && Number.isFinite(qualifiedReads) && qualifiedReads >= 0 ? (
+                      {typeof qualifiedReads === "number" && Number.isFinite(qualifiedReads) && qualifiedReads >= 10 ? (
                         <span data-article-qualified-reads>
                           Prečítané <strong>{new Intl.NumberFormat("sk-SK").format(qualifiedReads)}×</strong>
                         </span>
@@ -311,7 +312,7 @@ export function ArticleDetail({
                   <div
                     className={`${styles.heroMedia} ${!detailImageConfig || detailImageConfig.mode === "natural" ? styles.heroNatural : ""}`}
                   >
-                    <PublicPhotoLightboxLink src={article.image} alt={article.imageAlt || article.title} caption={[article.imageCaption, article.imageCredit && `Foto: ${article.imageCredit}`].filter(Boolean).join(" · ")} grouped>
+                    <PublicPhotoLightboxLink src={article.image} alt={article.imageAlt || article.title} caption={[article.imageCaption, article.imageCredit && `Foto: ${[credit,license?.label].filter(Boolean).join(", ")}`].filter(Boolean).join(" · ")} grouped>
                     <ImageDisplay
                       context="detail"
                       config={detailImageConfig}
@@ -337,11 +338,12 @@ export function ArticleDetail({
                           Foto:{" "}
                           {imageCreditHref ? (
                             <a href={imageCreditHref} target="_blank" rel="noopener noreferrer">
-                              {article.imageCredit || "Zdroj fotografie"}
+                              {credit || "Zdroj fotografie"}
                             </a>
                           ) : (
-                            article.imageCredit
+                            credit
                           )}
+                          {license && <> · <a href={license.href} target="_blank" rel="noopener noreferrer">{license.label}</a></>}
                         </span>
                       ) : null}
                     </figcaption>

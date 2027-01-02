@@ -223,7 +223,7 @@ export function BreedComparison({
           <article key={breed.slug}>
             <span className="eyebrow">{breed.name} v skratke</span>
             <p className="comparison-intro">{breed.intro}</p>
-            <h3>Môže dobre sedieť pre</h3>
+            <h3>Komu môže plemeno vyhovovať?</h3>
             <ul className="comparison-good">
               {breed.goodFor.map((item) => (
                 <li key={item}>{item}</li>

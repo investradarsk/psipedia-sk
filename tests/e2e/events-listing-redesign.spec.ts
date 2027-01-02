@@ -37,6 +37,8 @@ test("complete D1 pagination and calendar counts survive beyond 250 results", as
   await expect(page.locator("[data-event-range]")).toContainText("601–601 z 601");
   await page.goto(target + "&zoradenie=najnovsie");
   await expect(page.locator("[data-event-card]").first()).toContainText("600");
+  // Exercise client-side calendar navigation only after the handler is attached.
+  await expect(page.locator("[data-public-calendar]")).toHaveAttribute("data-calendar-ready", "true");
   await page.locator('[data-calendar-date="2026-10-15"]').click();
   await expect(page.locator("#events-list")).toHaveAttribute("data-selected-day", "2026-10-15");
   await expect(page.locator("#events-list [data-event-card]")).toHaveCount(12);
@@ -159,6 +161,14 @@ test("native filtering works with JavaScript disabled and canonical SEO stays in
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
+  await page.goto(target);
+  // Native date links must remain usable without hydration or any JavaScript.
+  const date = page.locator('[data-calendar-date="2026-10-15"]');
+  await expect(date).toHaveAttribute("href", /[?&]den=2026-10-15(?:[&#]|$)/);
+  await date.click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("den") === "2026-10-15");
+  await expect(page.locator("#events-list")).toHaveAttribute("data-selected-day", "2026-10-15");
+  await expect(page.locator("[data-event-range]")).toContainText("1–12 z 601");
   await page.goto(target);
   const form = page.locator("[data-event-filters]");
   await expect(form).toBeVisible();

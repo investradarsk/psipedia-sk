@@ -468,7 +468,7 @@ export function EventCalendar({
             <div className={styles.calendarMonthColumn}>
               <div className={styles.monthHeading}>
                 <div>
-                  <p className={styles.monthEyebrow}>Vyberte si deň</p>
+                  <p className={styles.monthEyebrow}>Vyber si deň</p>
                   <h2 id="events-calendar-title">{calendarMonthLabel(visibleMonth)}</h2>
                 </div>
                 <nav className={styles.monthNavigation} aria-label="Navigácia kalendára">

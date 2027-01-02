@@ -147,7 +147,7 @@ async function verifyPublicRoutes(baseUrl) {
   assertContains(hub.body, "Recenzie a testy", "/recenzie H1");
   // The review hub uses the existing "all" overview plus three review types;
   // no new review classification or redundant category tab strip is created.
-  assertContains(hub.body, "Vyberte, čo chcete pozrieť", "/recenzie review type navigation");
+  assertContains(hub.body, "Vyber, čo chceš pozrieť", "/recenzie review type navigation");
   for (const type of ["Všetko", "Produkty", "Služby", "E-shopy"]) {
     assertContains(hub.body, type, `/recenzie review type ${type}`);
   }

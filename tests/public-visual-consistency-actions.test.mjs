@@ -50,7 +50,7 @@ test("directory, help, events and breeds use shared visible actions", () => {
     directoryPage,
     /<PublicMagazineBanner[\s\S]*?href=\{mapHref\(filters, active\?\.slug\)\}/,
   );
-  assert.match(directoryPage, /<PublicMagazineBanner[\s\S]*?href="\/o-nas#kontakt"/);
+  assert.match(directoryPage, /<PublicMagazineBanner[\s\S]*?href="\/partner"/);
   assert.match(directoryPage, /anchorId=\{CTA_DIRECTORY_MAP_ANCHOR\}/);
   assert.match(
     help,

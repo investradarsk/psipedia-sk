@@ -40,6 +40,7 @@ import { planDirectorySecondaryCategorySqlMirror, planDirectorySecondaryCategory
 import { directoryCatalogFilters } from "./directory-query.ts";
 import {
   canonicalDirectoryLocation,
+  isKosiceDistrict,
   directoryLocationOptions,
 } from "./directory-location-aliases.ts";
 import { mergeDirectoryBreederGallery, readDirectoryBreederGallery } from "./directory-breeder-gallery.ts";
@@ -965,6 +966,7 @@ export function normalizeManagedDirectoryProfileInput(
     descriptionOptional?: boolean;
     currentServiceAddressConfirmation?: DirectoryServiceAddressConfirmation;
     legacyAddress?: string;
+    legacyCity?: string;
   } = {},
 ) {
   const name = payload.name?.trim() ?? "";
@@ -979,7 +981,10 @@ export function normalizeManagedDirectoryProfileInput(
   // keeps separate structural validation below.
   const editorialAddressText = (value: string | undefined, _max: number, _label: string) =>
     value ?? "";
-  const city = editorialAddressText(payload.city, 120, "Mesto / obec");
+  const city = canonicalDirectoryLocation("city", editorialAddressText(payload.city, 120, "Mesto / obec"));
+  if (isKosiceDistrict(city) && city !== options.legacyCity) {
+    throw new Error("Košice-okolie je okres. Do poľa Mesto / obec zadaj konkrétnu obec.");
+  }
   const district = editorialAddressText(payload.district, 120, "Okres");
   const rawRegion = editorialAddressText(payload.region, 80, "Kraj");
   const region = rawRegion ? normalizeDirectoryRegion(rawRegion) : null;
@@ -2059,6 +2064,7 @@ export function buildManagedDirectoryProfileUpdateStatement(
   const input = normalizeManagedDirectoryProfileInput(payload, existing.importData, {
     currentServiceAddressConfirmation: existing.serviceAddressConfirmation,
     legacyAddress: existing.address,
+    legacyCity: existing.city,
   });
   // Only callers that atomically mirror categories to SQL may set the marker.
   // Direct Notion/address/other canonical SQL writers leave it unchanged.
@@ -2145,6 +2151,7 @@ export async function updateManagedDirectoryProfile(
   const normalizedForMirrors = normalizeManagedDirectoryProfileInput(payload, directoryQualitySqlSource(existing), {
     currentServiceAddressConfirmation: existing.serviceAddressConfirmation,
     legacyAddress: existing.address,
+    legacyCity: existing.city,
   });
   guard?.markDiagnosticPhase?.("check_directory_publication_identity");
   await assertProfilePublicationIdentity(database,"directory",existing.status,normalizedForMirrors.status,normalizedForMirrors,id);
@@ -2269,6 +2276,8 @@ export async function updateManagedDirectoryProfileLocationFromGooglePlace(
   if (expectedUpdatedAt !== undefined && existing.updatedAt !== expectedUpdatedAt)
     throw new Error("GOOGLE_CONFIRMATION_CONFLICT");
   const location = googlePlaceDirectoryLocation(existing, place);
+  location.city = canonicalDirectoryLocation("city", location.city);
+  if (isKosiceDistrict(location.city)) throw new Error("Vyber miesto s konkrétnou obcou, nie okres Košice-okolie.");
   // An explicit Google selection replaces the *location* fields. Do not mix
   // an old street, house number or postcode with a different Google place.
   // A Google place can be valid even with an incomplete structured address.

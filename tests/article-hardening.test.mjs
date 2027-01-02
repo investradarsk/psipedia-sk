@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
+import { buildArticleMetadata } from "../lib/article-seo.ts";
 import { articleMetadataModifiedDate } from "../lib/article-publication-dates.ts";
 import { publicArticleBlocks } from "../lib/article-blocks.ts";
 import { preserveArticlePromoBlocks } from "../lib/article-promo.ts";
@@ -190,4 +191,24 @@ test("literal article URL placeholder is removed without removing surrounding fo
   assert.equal(clean.content.trim(), "Nácvik.");
   assert.equal(clean.richText.content[0].content.map(part => part.text).join("").trim(), "Nácvik.");
   assert.deepEqual(clean.richText.content[0].content[0].marks, [mark]);
+});
+
+test("social previews use the local article photograph even with a stale external OG override", () => {
+  const image = "/media/articles/2026/test-image.jpg";
+  const article = {
+    slug: "test-local-photo",
+    portalSection: "starostlivost",
+    title: "Test fotografie článku",
+    excerpt: "Kontrola náhľadu pri zdieľaní článku.",
+    dateIso: "2026-12-01",
+    image,
+    seo: { ogImage: "https://example.org/stale-image.jpg" },
+  };
+  const metadata = buildArticleMetadata(article);
+  const localUrl = "https://psipedia.sk" + image;
+  assert.equal(metadata.openGraph.images[0].url, localUrl);
+  assert.deepEqual(metadata.twitter.images, [localUrl]);
+  const fallback = buildArticleMetadata({ ...article, image: undefined });
+  assert.equal(fallback.openGraph.images[0].url, article.seo.ogImage);
+  assert.deepEqual(fallback.twitter.images, [article.seo.ogImage]);
 });

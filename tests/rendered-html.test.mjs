@@ -1175,7 +1175,7 @@ renderedTest("renders the help portal, stable category URL and emergency guide",
   assert.match(helpHtml, /Postup krok za krokom/);
   assert.match(helpHtml, /<h1 data-section-hero-title[^>]*>Pomoc psom<\/h1>/);
   assert.match(helpHtml, /Zbierky a výzvy/);
-  assert.match(helpHtml, /Vyberte, čo chcete riešiť/);
+  assert.match(helpHtml, /Vyber, čo chceš riešiť/);
   assert.match(helpHtml, /Adopcie, útulky, stratené a nájdené psy, dočasná opatera a zbierky na jednom mieste\./);
   assert.doesNotMatch(helpHtml, /Hlavný prehľad ukazuje len výber aktuálnych možností/);
   assert.match(helpHtml, /Ďalšie prípady a organizácie nájdeš v úplnom prehľade kategórie\./);

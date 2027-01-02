@@ -239,7 +239,7 @@ export const portalSections: PortalSection[] = [
     accent: "forest",
     eyebrow: "Atlas FCI",
     description: "Charakter, potreby a reálny život s plemenami zo všetkých desiatich skupín FCI.",
-    intro: "Nájdite plemeno podľa názvu, pôvodu, FCI skupiny alebo sekcie.",
+    intro: "Nájdi plemeno podľa názvu, pôvodu, FCI skupiny alebo sekcie.",
     articleEnabled: false,
     subpages: [
       { slug: "atlas", label: "Atlas plemien", description: "Prehľad plemien podľa medzinárodného členenia FCI.", href: "/plemena" },
@@ -355,7 +355,7 @@ export const portalSections: PortalSection[] = [
         serviceLinks: [{ label: "Tréneri a psie školy", href: "/adresar/treneri" }, { label: "Kynologické kluby", href: "/adresar/kynologicke-kluby" }],
         featuredArticleSlugs: ["canicross-so-psom-ako-zacat", "bikejoring-so-psom-kompletny-sprievodca-od-prveho-treningu-az-po-preteky-na-slovensku", "aport-od-hry-k-spolahlivemu-odovzdaniu"],
         seoTitle: "Psie športy – výber, tréning a bezpečný začiatok",
-        metaDescription: "Vyberte psí šport podľa kondície a povahy psa. Praktické návody pre canicross, bikejoring, nosework, aportovanie a ďalšie disciplíny.",
+        metaDescription: "Vyber psí šport podľa kondície a povahy psa. Praktické návody pre canicross, bikejoring, nosework, aportovanie a ďalšie disciplíny.",
       },
       {
         slug: "trening", label: "Tréning", icon: "🎯", description: "Učenie správania, tréningové plány a metodika od základov po pokročilú prácu.",

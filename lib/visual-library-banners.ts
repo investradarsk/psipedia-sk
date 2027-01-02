@@ -96,7 +96,7 @@ const pageBanners: VisualBanner[] = [
     title: "Požiadaj o pridanie alebo úpravu svojho profilu.",
     description: "",
     ctaLabel: "Pridať alebo upraviť profil",
-    ctaHref: "/o-nas#kontakt",
+    ctaHref: "/partner",
     uses: [{
       url: "https://psipedia.sk/adresar",
       label: "Adresár – služby pre psov",

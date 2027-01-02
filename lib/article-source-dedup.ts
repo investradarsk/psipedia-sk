@@ -59,7 +59,14 @@ function isExplicitPhotoCredit(value: string) {
 }
 
 /** Public-only bibliography projection. Keep the editor's existing projection unchanged. */
-export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
+export function splitPhotoLicense(value?: string | null) {
+  const credit = value?.trim() ?? "";
+  const match = /(?:,?\s*(?:CC BY(?:-SA|-NC|-ND)? [\d.]+\s*)?\(?(https?:\/\/creativecommons\.org\/licenses\/(by(?:-sa|-nc|-nd)?)\/(\d\.\d)\/?)\)?)$/iu.exec(credit);
+  if (!match) return { credit, license: null };
+  return { credit: credit.slice(0,match.index).trim(), license: { href: match[1], label: "CC " + match[2].toUpperCase() + " " + match[3] } };
+}
+
+export function planCollapsibleArticleSources(blocks: ArticleBlock[], photoUrl?: string | null) {
   const contentBlocks: ArticleBlock[] = [];
   const manualBlocks: ArticleBlock[] = [];
   const structured: SourceBlock[] = [];
@@ -124,6 +131,7 @@ export function planCollapsibleArticleSources(blocks: ArticleBlock[]) {
   }
   const sourceBlocks = structured.filter(source => {
     if (!source.label.trim()) return false;
+    if (photoUrl && urlKey(source.url) === urlKey(photoUrl) && /^(?:fotografia|foto|zdroj fotografie|licencia fotografie)(?: a licencia)?$/iu.test(source.label.trim())) return false;
     let validUrl = false;
     try {
       const url = new URL(source.url);

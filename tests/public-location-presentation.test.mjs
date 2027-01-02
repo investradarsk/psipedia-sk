@@ -144,8 +144,9 @@ test("event detail and exact map summary distinguish a postal-coded city from a 
     "Pezinok", address,
   ]);
   const map = read("lib/map-query.ts");
-  assert.match(map, /const repeatEventCity = exact && candidate\.entityType === "event"\s*&& publicEventAddressHasCity\(candidate\.address, candidate\.city\)/);
-  assert.match(map, /const city = repeatEventCity \|\| repeatServiceCity \? "" : candidate\.city/);
+  assert.match(map, /candidate\.entityType === "event" \? publicEventAddressHasCity : publicServiceAddressHasCity/);
+  assert.match(map, /exact && hasPart\(address, candidate\.city\) \? "" : candidate\.city/);
+  assert.match(map, /exact && hasPart\(address, candidate\.district\)\s*&& normalizeDirectorySearchText\(candidate\.district\) === normalizeDirectorySearchText\(candidate\.city\)/);
 });
 
 
