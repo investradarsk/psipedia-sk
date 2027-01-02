@@ -1,0 +1,86 @@
+name: Trainer local acceptance
+on:
+  pull_request:
+    paths:
+      - "lib/trainer/**"
+      - "app/trener/**"
+      - "app/api/trener/**"
+      - "app/api/admin/trener/**"
+      - "app/admin/nastavenia/trener/**"
+      - "components/trainer/**"
+      - "tests/trainer*"
+      - "docs/trainer/**"
+      - ".github/workflows/trainer-local.yml"
+permissions:
+  contents: read
+concurrency:
+  group: trainer-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PSIPEDIA_E2E_LOCAL_BOOTSTRAP: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/trainer.test.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Apply disposable local D1 migrations
+        run: |
+          mv drizzle/0038_adoption_staging_data.sql "$RUNNER_TEMP/0038_adoption_staging_data.sql"
+          mv drizzle/0039_activate_canonical_adoptions.sql "$RUNNER_TEMP/0039_activate_canonical_adoptions.sql"
+          npx wrangler d1 migrations apply DB --local --config dist/server/wrangler.json --persist-to .wrangler/state
+          # Local visual fixtures need the SQL-only directory sidecar too.
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file db/isolated/directory_admin_sql_completion.sql
+      - name: Seed training programs in isolated D1
+        run: |
+          TRAINER_DISPOSABLE_LOCAL=1 node tests/trainer-fixture.mjs
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file docs/trainer/prepare.sql
+          npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file trainer-fixture.sql
+      - name: Disable outbound automations in preview
+        run: |
+          {
+            echo 'WEB_PUSH_ENABLED=false'
+            echo 'FACEBOOK_IMAGE_PUBLISH_ENABLED=false'
+            echo 'NOTION_ARTICLE_SYNC_ENABLED=false'
+            echo 'NOTION_FACEBOOK_IMAGES_SYNC_ENABLED=false'
+            echo 'GEMINI_EXTERNAL_AGENT_ENABLED=false'
+            echo 'GEMINI_EXTERNAL_AGENT_SCHEDULED_ENABLED=false'
+          } > .dev.vars
+          cat trainer-local.vars >> .dev.vars
+      - name: Start isolated local app
+        run: |
+          mkdir -p .e2e-artifacts/pr-visual
+          nohup ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort > .e2e-artifacts/pr-visual/server.log 2>&1 &
+          echo $! > .e2e-artifacts/pr-visual/server.pid
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail http://localhost:5173/ > /dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            tail -150 .e2e-artifacts/pr-visual/server.log
+            exit 1
+          fi
+      - name: Verify homepage, planner, account separation and local storage
+        run: |
+          mkdir -p .e2e-artifacts/trainer
+          node tests/trainer-browser.mjs 2>&1 | tee .e2e-artifacts/trainer/test.log
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trainer-${{ github.event.pull_request.head.sha }}
+          path: .e2e-artifacts/trainer
+          include-hidden-files: true
+          retention-days: 7
