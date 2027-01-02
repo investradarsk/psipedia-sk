@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { stripTypeScriptTypes } from "node:module";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -72,4 +73,31 @@ test("name-day browser E2E initializes the isolated Directory presentation table
   assert.match(workflow, /Finish local D1 migrations[\s\S]*?Apply isolated Directory SQL presentation schema[\s\S]*?Start app locally/);
   assert.match(workflow, /d1 execute DB --local --config dist\/server\/wrangler\.json --persist-to \.wrangler\/state --file db\/isolated\/directory_admin_sql_completion\.sql/);
   assert.doesNotMatch(workflow, /d1 execute DB --remote.*directory_admin_sql_completion/);
+});
+
+test("public month API reports unavailable D1 distinctly from a valid empty month", async () => {
+  const asDataUrl = (source) => "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+  const fakeStore = asDataUrl(`
+    export async function getPublishedDogNameDaysForMonth(month, options) {
+      if (!options?.strict) throw new Error("Missing strict lookup");
+      if (month === 2) throw new Error("Fixture backend unavailable");
+      if (month === 1) return [{ month, day: 1, name: "Fixture", status: "published" }];
+      return [];
+    }
+  `);
+  const source = (await read("../app/api/name-days/month/route.ts"))
+    .replace('"@/lib/dog-name-day-store"', JSON.stringify(fakeStore));
+  const { GET } = await import(asDataUrl(stripTypeScriptTypes(source, { mode: "transform" })));
+  const request = (month) => new Request("https://example.test/api/name-days/month?month=" + month);
+  const populated = await GET(request("01"));
+  assert.equal(populated.status, 200);
+  assert.deepEqual((await populated.json()).records, [{ month: 1, day: 1, name: "Fixture", status: "published" }]);
+  const empty = await GET(request("03"));
+  assert.equal(empty.status, 200);
+  assert.deepEqual((await empty.json()).records, []);
+  const unavailable = await GET(request("02"));
+  assert.equal(unavailable.status, 503);
+  assert.equal("records" in await unavailable.json(), false);
+  assert.match(unavailable.headers.get("cache-control"), /no-store/);
+  assert.equal((await GET(request("13"))).status, 400);
 });

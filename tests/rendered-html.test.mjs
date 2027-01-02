@@ -1188,7 +1188,8 @@ renderedTest("renders the help portal, stable category URL and emergency guide",
   const cleanHelpCategory = await worker.fetch(new Request("http://localhost/pomoc-psom/zbierky", { headers: { accept: "text/html" } }), bindings, context);
   assert.equal(cleanHelpCategory.status, 200);
   const cleanHelpCategoryHtml = await cleanHelpCategory.text();
-  assert.doesNotMatch(cleanHelpCategoryHtml, /<meta name="robots" content="noindex, follow"/);
+  assert.match(cleanHelpCategoryHtml, /<meta name="robots" content="noindex, follow"/);
+  assert.doesNotMatch(cleanHelpCategoryHtml, /"CollectionPage"/);
   assert.match(cleanHelpCategoryHtml, /rel="canonical" href="https:\/\/psipedia\.sk\/pomoc-psom\/zbierky"/);
 
   const archivedHelpCategory = await worker.fetch(new Request("http://localhost/pomoc-psom/zbierky?stav=vsetky", { headers: { accept: "text/html" } }), bindings, context);
@@ -1372,6 +1373,9 @@ renderedTest("publishes search-engine and ChatGPT discovery endpoints", async ()
   assert.match(feed.headers.get("content-type") ?? "", /application\/rss\+xml/i);
   const feedText = await feed.text();
   assert.match(feedText, /<rss version="2\.0"/);
+  assert.match(feedText, /xmlns:media="http:\/\/search\.yahoo\.com\/mrss\/"/);
+  assert.match(feedText, /<media:content url="https:\/\//);
+  assert.doesNotMatch(feedText, /<enclosure\b/);
   assert.match(feedText, /Prvý rok labradora/);
   assert.match(feedText, /https:\/\/psipedia\.sk\/steniatka\/prvy-rok-labradora-mesiac-po-mesiaci/);
 
@@ -1415,5 +1419,61 @@ renderedTest("reviewer auth document shell carries the RSC route without invalid
     assert.match(html, /<title>Prístup k profilovej recenzii \| Psipedia\.sk<\/title>/i);
     assert.match(html, /<meta[^>]+name="robots"[^>]+content="noindex, nofollow"/i);
     assert.doesNotMatch(html, /name="referrer"[^>]+content="Redakcia Psipedia"/i);
+  }
+});
+
+renderedTest("public media URL supports faithful HEAD through compiled Worker routing", async () => {
+  const calls = [];
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 42, 43]);
+  const key = "articles/media-head-fixture.png";
+  const metadata = {
+    size: bytes.length,
+    httpEtag: '"rendered-public-image"',
+    writeHttpMetadata(headers) { headers.set("Content-Type", "image/png"); },
+  };
+  const bucket = {
+    async head(found) { calls.push(["head", found]); return found === key ? metadata : null; },
+    async get(found) {
+      calls.push(["get", found]);
+      return found === key ? { ...metadata, body: new Blob([bytes]).stream() } : null;
+    },
+  };
+  const runtimeEnv = (globalThis.__CLOUDFLARE_WORKERS_ENV__ ??= {});
+  const previousRuntimeEnv = { ...runtimeEnv };
+  Object.assign(runtimeEnv, { BUCKET: bucket });
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("public-media-head", `${process.pid}-${Date.now()}`);
+    const { default: worker } = await import(workerUrl.href);
+    const bindings = { BUCKET: bucket, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+    const context = { waitUntil() {}, passThroughOnException() {} };
+    const fetch = (path, method) => worker.fetch(new Request("http://localhost" + path, { method, headers: { accept: "image/png" } }), bindings, context);
+
+    const head = await fetch("/media/" + key, "HEAD");
+    assert.equal(head.status, 200);
+    assert.deepEqual(calls, [["head", key]]);
+    assert.equal(await head.text(), "");
+    const get = await fetch("/media/" + key, "GET");
+    assert.equal(get.status, 200);
+    assert.deepEqual(new Uint8Array(await get.arrayBuffer()), bytes);
+    for (const [name, value] of [
+      ["content-type", "image/png"], ["content-length", String(bytes.length)],
+      ["etag", '"rendered-public-image"'], ["x-content-type-options", "nosniff"],
+      ["cache-control", "public, max-age=31536000, immutable"],
+    ]) {
+      assert.equal(head.headers.get(name), value, name);
+      assert.equal(get.headers.get(name), value, name);
+    }
+
+    calls.length = 0;
+    for (const path of ["/media/safe/private.png", "/media/quarantine%2Fprivate.png", "/media/quality-missing-candidates%2Fprivate.png"]) {
+      for (const method of ["HEAD", "GET"]) assert.equal((await fetch(path, method)).status, 404, method + " " + path);
+    }
+    assert.deepEqual(calls, [], "the routed response must reject private prefixes before bucket access");
+    assert.equal((await fetch("/media/articles/missing.png", "HEAD")).status, 404);
+    assert.deepEqual(calls, [["head", "articles/missing.png"]]);
+  } finally {
+    for (const name of Object.keys(runtimeEnv)) delete runtimeEnv[name];
+    Object.assign(runtimeEnv, previousRuntimeEnv);
   }
 });

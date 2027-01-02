@@ -48,11 +48,22 @@ try {
   const chooseFiles=async(files)=>{
     await page.locator('.uppy-Dashboard-input:not([webkitdirectory])').setInputFiles(files);
   };
+  // Use real PNG bytes so the production signature check remains enabled.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP4z8DwHwyBNBAw/AcAR8oI+ItOQ4UAAAAASUVORK5CYII=", "base64");
+  await openUppy();
+  // A file named .png but containing non-image data must be rejected before
+  // any authenticated upload; then retry with a genuinely valid image.
+  await chooseFiles([{name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('fixture')}]);
+  await page.locator('.uppy-StatusBar-actionBtn--upload').click();
+  await page.getByRole('alert').filter({hasText:'Použi súbor vo formáte'}).waitFor();
+  assert.deepEqual(await values(),['/media/one.webp','/media/three.webp']);
+  assert.deepEqual(uploads,[]);
+  await page.locator('.uppy-Dashboard-close').click();
   await openUppy();
   // One successful upload must survive a later failure in the same batch.
   await chooseFiles([
-    {name:'ok.png',mimeType:'image/png',buffer:Buffer.from('fixture')},
-    {name:'fail.png',mimeType:'image/png',buffer:Buffer.from('fixture')},
+    {name:'ok.png',mimeType:'image/png',buffer:png},
+    {name:'fail.png',mimeType:'image/png',buffer:png},
   ]);
   await page.locator('.uppy-StatusBar-actionBtn--upload').click();
   await page.getByRole('alert').filter({hasText:'Testované zlyhanie'}).waitFor();
@@ -68,7 +79,7 @@ try {
   // Exercise the real Dashboard upload click after retry/error state.
   // The authenticated request is delayed so the visible busy state can be
   // inspected; a successful batch must close the modal and update the owner.
-  await chooseFiles([{name:'last.png',mimeType:'image/png',buffer:Buffer.from('fixture')}]);
+  await chooseFiles([{name:'last.png',mimeType:'image/png',buffer:png}]);
   await page.locator('.uppy-StatusBar-actionBtn--upload').click();
   await page.waitForFunction(()=>document.querySelector('#save')?.hasAttribute('disabled'));
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#value').textContent).includes('/media/last.png'));

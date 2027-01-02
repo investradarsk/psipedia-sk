@@ -1,4 +1,5 @@
 import type { Program } from "./model.ts";
+import { extraDrafts } from "./catalog-extra.ts";
 export const drafts: Program[] = [
   {
     slug: "privolanie",
@@ -1036,4 +1037,5 @@ export const drafts: Program[] = [
       },
     ],
   },
+  ...extraDrafts,
 ];

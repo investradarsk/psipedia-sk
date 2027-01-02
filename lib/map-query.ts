@@ -4,7 +4,7 @@ import { isGeoSchemaAvailable } from "./geo-store";
 import { normalizeDirectorySearchText, sqlNormalizedExpression } from "./directory-store";
 import { directoryPublicFacetSql } from "./directory-public-filters";
 import { canonicalDirectoryLocation } from "./directory-location-aliases.ts";
-import { publicEventAddressHasCity, publicServiceAddressHasCity } from "./public-location.ts";
+import { publicAddressValue, publicEventAddressHasCity, publicServiceAddressHasCity } from "./public-location.ts";
 import { canonicalPublicServiceWhere } from "./service-catalog-public-service-filter";
 import { directoryCategoryMembershipSql } from "./directory-multi-category";
 import {
@@ -717,7 +717,7 @@ export function publicDisplayLocation(
       ? ""
       : candidate.district;
   const values = exact
-    ? [candidate.address, city, district, candidate.region]
+    ? [publicAddressValue(candidate.address), city, district, candidate.region]
     : [candidate.city, candidate.district, candidate.region];
   return uniqueLocationParts(values).join(" · ") || undefined;
 }

@@ -244,6 +244,7 @@ export function ProfileReviewSection({
         <DimensionAverages data={data} />
       </div>
 
+      <p>Priemer zahŕňa všetky zverejnené recenzie vrátane recenzií bez e-mailového overenia. Takéto recenzie sú označené.</p>
       <ProfileReviewList data={data} />
 
       {data.pagination.totalPages > 1 ? (

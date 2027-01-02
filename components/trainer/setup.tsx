@@ -6,6 +6,7 @@ import {
   type Program,
   findPrograms,
   today,
+  normalize,
 } from "../../lib/trainer/model";
 import { safety, suggestions, ready } from "../../lib/trainer/engine";
 import { Support } from "./guide";
@@ -28,6 +29,8 @@ export function Setup({
   );
   const [step, page] = useState(0),
     [error, show] = useState("");
+  const [category, filterCategory] = useState("Všetky"),
+    [query, filterQuery] = useState("");
   const change = (v: Partial<Profile>) => {
     set({ ...p, ...v });
     show("");
@@ -46,6 +49,11 @@ export function Setup({
   const recommended = suggestions(p);
   const possible = ready(p, items);
   const matches = p.problem.trim() ? findPrograms(items, p.problem).slice(0, 3) : [];
+  const queryWords = normalize(query).split(" ").filter(Boolean);
+  const visible = items.filter((a) => {
+    const haystack = normalize(`${a.title} ${a.terms} ${a.category}`);
+    return (category === "Všetky" || a.category === category) && queryWords.every((word) => haystack.includes(word));
+  });
   return (
     <section id="nastavenie">
       <small>Vlastný plán • {step + 1} z 3</small>
@@ -140,11 +148,29 @@ export function Setup({
             {!risk && (
               <>
                 <p>Vyber aj viac cieľov. Hviezdička označuje tip podľa profilu a problému.</p>
+                <div className={s.grid}>
+                  <label>
+                    Vyhľadaj tréning
+                    <input type="search" value={query} onChange={(e) => filterQuery(e.target.value)} placeholder="Napr. píšťalka" />
+                  </label>
+                  <label>
+                    Kategória tréningu
+                    <select value={category} onChange={(e) => filterCategory(e.target.value)}>
+                      {["Všetky", ...new Set(items.map((item) => item.category))].map((name) => <option key={name}>{name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <p aria-live="polite">Vybrané ciele: {p.goals.length} / 30 • zobrazené: {visible.length}</p>
+                {p.goals.length > 0 && <div className={s.pills} aria-label="Vybrané ciele">
+                  {items.filter((a) => p.goals.includes(a.slug)).map((a) => (
+                    <button type="button" key={a.slug} onClick={() => change({ goals: p.goals.filter((key) => key !== a.slug) })}>Odobrať: {a.title}</button>
+                  ))}
+                </div>}
                 <div className={s.pills}>
-                  {items.map((a) => (
+                  {visible.map((a) => (
                     <button
                       type="button"
-                      disabled={p.months < a.minMonths}
+                      disabled={p.months < a.minMonths || (p.goals.length >= 30 && !p.goals.includes(a.slug))}
                       key={a.slug}
                       aria-pressed={p.goals.includes(a.slug)}
                       onClick={() =>
@@ -161,6 +187,7 @@ export function Setup({
                     </button>
                   ))}
                 </div>
+                {!visible.length && <p>Žiadny tréning nezodpovedá vyhľadávaniu.</p>}
                 {possible.map((a) => (
                   <label key={a.slug}>
                     {a.question}

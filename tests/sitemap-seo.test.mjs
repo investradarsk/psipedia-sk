@@ -1104,3 +1104,68 @@ test("public breed atlas uses trusted image paths without blocking HTML on R2 pr
   );
   assert.match(photo, /failed\s*===\s*props\s*\.src/);
 });
+
+test("News archive uses bounded server-side pagination and preserves literal search filters", async () => {
+  const { parseNewsArchive, newsArchiveReadOptions, newsArchiveHref, newsArchiveSlice, newsSearchLike, newsQuerySlug } = await import("../lib/news-archive.ts");
+  const state = parseNewsArchive({ strana: "2", q: "  Labrador  " });
+  assert.deepEqual(state, { page: 2, query: "Labrador", offset: 16 });
+  assert.deepEqual(newsArchiveReadOptions(state, "veda-a-zdravie"), {
+    portalSection: "novinky", newsCategory: "veda-a-zdravie", newsQuery: "Labrador", limit: 17, offset: 16,
+  });
+  assert.equal(newsArchiveHref("/novinky/veda-a-zdravie", 3, state.query), "/novinky/veda-a-zdravie?q=Labrador&strana=3");
+  assert.equal(newsArchiveHref("/novinky", 1), "/novinky");
+  assert.equal(parseNewsArchive({ strana: "-2" }).page, 1);
+  assert.equal(parseNewsArchive({ strana: "999999" }).page, 10000);
+  assert.equal(newsArchiveSlice(Array.from({ length: 17 }, (_, i) => i), state).articles.length, 16);
+  assert.equal(newsArchiveSlice(Array.from({ length: 17 }, (_, i) => i), state).hasNext, true);
+  assert.equal(newsArchiveSlice(Array.from({ length: 16 }, (_, i) => i), state).hasNext, false);
+  assert.equal(newsQuerySlug("Čuch psa"), "cuch-psa");
+  const db = new DatabaseSync(":memory:");
+  assert.equal(db.prepare("SELECT ? LIKE ? ESCAPE '!' AS matches").get("100% _test!", newsSearchLike("% _test!")).matches, 1);
+  assert.equal(db.prepare("SELECT ? LIKE ? ESCAPE '!' AS matches").get("100A Xtest!", newsSearchLike("% _test!")).matches, 0);
+  db.close();
+});
+
+test("Subpage meta improvements leave custom editor copy intact", async () => {
+  const { publicSubpageMetaDescription } = await import("../lib/subpage-seo-copy.ts");
+  const path = "/starostlivost/srst-a-hygiena";
+  const description = "Česanie, kúpanie, pazúry, zuby a uši.";
+  assert.ok(publicSubpageMetaDescription(path, { description }).length > 100);
+  assert.equal(publicSubpageMetaDescription(path, { description, metaDescription: "Vlastný text redakcie" }), "Vlastný text redakcie");
+  assert.equal(publicSubpageMetaDescription("/recenzie/iny", { description }), description);
+});
+
+test("News archive searches Slovak text independently of slug, accent and letter case", async () => {
+  const { buildNewsArchiveSearch, matchesNewsArchiveSearch } = await import("../lib/news-archive.ts");
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE managed_articles (id INTEGER PRIMARY KEY, title TEXT, excerpt TEXT, slug TEXT, status TEXT, news_category TEXT)");
+  const entries = [
+    { title: "Jinny – Čuchajúca fenka", excerpt: "Dávny príbeh", slug: "old-jinny", status: "published", category: "zo-sveta" },
+    { title: "Iný príbeh", excerpt: "Nečakaný VÝSKUM a gule", slug: "other-story", status: "published", category: "veda-a-zdravie" },
+    { title: "Príbeh", excerpt: "výskum a 100% _test!", slug: "third", status: "published", category: "veda-a-zdravie" },
+    { title: "Výskum v koncepte", excerpt: "Čuchajúca fenka", slug: "draft", status: "draft", category: "veda-a-zdravie" },
+    { title: "Novinka", excerpt: "100A Xtest!", slug: "fallback-slug", status: "published", category: "zo-sveta" },
+    { title: "Čuchajúca", excerpt: "fenka", slug: "unrelated", status: "published", category: "zo-sveta" },
+  ];
+  const insert = db.prepare("INSERT INTO managed_articles(title,excerpt,slug,status,news_category) VALUES (?,?,?,?,?)");
+  for (const article of entries) insert.run(article.title, article.excerpt, article.slug, article.status, article.category);
+
+  function results(query, category) {
+    const filter = buildNewsArchiveSearch(query);
+    const sql = "SELECT slug FROM managed_articles WHERE status='published' AND news_category=? AND " + filter.where + " ORDER BY id LIMIT 17 OFFSET 0";
+    return db.prepare(sql).all(category, ...filter.bindings).map(row => row.slug);
+  }
+  for (const query of ["výskum", "VÝSKUM", "vyskum", "VYSKUM"]) {
+    assert.deepEqual(results(query, "veda-a-zdravie"), ["other-story", "third"], query);
+    assert.deepEqual(results(query, "zo-sveta"), []);
+  }
+  for (const query of ["Čuchajúca fenka", "CUCHAJUCA FENKA", "cuchajuca fenka"]) {
+    assert.deepEqual(results(query, "zo-sveta"), ["old-jinny"], query);
+    assert.deepEqual(entries.filter(x => x.status === "published" && x.category === "zo-sveta" && matchesNewsArchiveSearch(x, query)).map(x => x.slug), ["old-jinny"]);
+  }
+  assert.deepEqual(results("% _test!", "veda-a-zdravie"), ["third"]);
+  assert.deepEqual(results("% _test!", "zo-sveta"), []);
+  assert.deepEqual(results("' OR 1=1 --", "zo-sveta"), []);
+  assert.deepEqual(results("fallback slug", "zo-sveta"), ["fallback-slug"]);
+  db.close();
+});

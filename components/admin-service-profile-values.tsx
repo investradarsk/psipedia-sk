@@ -143,7 +143,7 @@ export function AdminServiceProfileValues({profileId,categories,entries,initialC
     <section className={styles.profileSection} aria-label="Vlastnosti profilu"><h3>Vlastnosti — Áno/Nie/Neznáme ({attributes.length})</h3>
       {categories.includes("veterinari") && attributes.some(item => item.id === "attr.vet.emergency") && (
         <p className={styles.muted} data-services-emergency-authority>
-          Pohotovosť tu predstavuje samostatnú vlastnosť Služby V3. Jej uloženie mení iba explicitnú verziovanú voľbu V3, nie kategóriový filter Pohotovosť ani historický text verejného detailu. Hodnoty sa automaticky nezlučujú; Pohotovosť neznamená automaticky 24/7.
+          Táto explicitná voľba Pohotovosť v Služby V3 rozhoduje o verejnom filtri v adresári a na mape aj o hlavnom údaji verejného detailu. Starší kategóriový údaj a historický text zostávajú samostatné a automaticky sa neprepisujú. Pohotovosť neznamená automaticky 24/7.
         </p>
       )}
       <details className={styles.technicalNotes}><summary>Čo znamená Neznáme?</summary>

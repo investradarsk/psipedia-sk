@@ -4,7 +4,7 @@ import { buildListingPageMetadata } from "@/lib/listing-seo";
 import { DogNameDayCalendar } from "@/components/dog-name-day-calendar";
 import { UniversalPageHero } from "@/components/public-visual-system/universal-page-hero";
 import { getPublishedDogNameDaysForMonth, searchPublishedDogNameDays } from "@/lib/dog-name-day-store";
-import { resolveDogNameDayCalendar, todayInBratislava } from "@/lib/dog-name-day-calendar";
+import { dogNameDaySearchDate, resolveDogNameDayCalendar, todayInBratislava } from "@/lib/dog-name-day-calendar";
 import styles from "@/components/dog-name-day-calendar.module.css";
 
 export const dynamic = "force-dynamic";
@@ -35,8 +35,11 @@ export default async function DogNameDaysPage({
   const requestedDay = typeof params.den === "string" ? params.den : "";
   const { month } = resolveDogNameDayCalendar(requestedMonth, requestedDay, today);
   const requestedName = typeof params.meno === "string" ? params.meno.trim().slice(0, 80) : "";
-  const [records, matchingNames] = await Promise.all([
-    getPublishedDogNameDaysForMonth(Number(month.slice(5, 7))),
+  const [monthData, matchingNames] = await Promise.all([
+    getPublishedDogNameDaysForMonth(Number(month.slice(5, 7)), { strict: true }).then(
+      (records) => ({ records, unavailable: false }),
+      () => ({ records: [], unavailable: true }),
+    ),
     searchPublishedDogNameDays(requestedName),
   ]);
 
@@ -66,12 +69,13 @@ export default async function DogNameDaysPage({
               <strong>{matchingNames.length ? "Nájdené meniny" : "Meno sme medzi publikovanými meninami nenašli."}</strong>
               {matchingNames.length ? (
                 <ul>{matchingNames.map((record) => {
-                  const dayDate = `${month.slice(0, 4)}-${String(record.month).padStart(2, "0")}-${String(record.day).padStart(2, "0")}`;
+                  const dayDate = dogNameDaySearchDate(Number(month.slice(0, 4)), record.month, record.day);
+                  if (!dayDate) return null;
                   const monthDate = dayDate.slice(0, 7);
                   return <li key={dayDate + record.name}>
                     <Link href={`/psie-meniny?mesiac=${monthDate}&den=${dayDate}`}>
                       <span>{record.name}</span>
-                      <span>{record.day}. {record.month}. <span aria-hidden="true">→</span></span>
+                      <span>{record.day}. {record.month}. {record.month === 2 && record.day === 29 ? dayDate.slice(0, 4) + " (priestupný rok) " : null}<span aria-hidden="true">→</span></span>
                     </Link>
                   </li>;
                 })}</ul>
@@ -79,7 +83,7 @@ export default async function DogNameDaysPage({
             </div>
           ) : null}
         </section>
-        <DogNameDayCalendar today={today} month={month} day={requestedDay} records={records} />
+        <DogNameDayCalendar today={today} month={month} day={requestedDay} records={monthData.records} initialUnavailable={monthData.unavailable} />
       </div>
     </main>
   );

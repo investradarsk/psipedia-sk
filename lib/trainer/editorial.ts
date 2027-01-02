@@ -33,6 +33,13 @@ export async function catalog(db: D1Database, admin = false, slug?: string) {
         result.push({ content, revision: 0, state: "draft", evidence: "" });
   return result.sort((a, b) => a.content.rank - b.content.rank);
 }
+// A withdrawal of the latest public revision must also remove the launch banner.
+export async function hasPublished(db: D1Database) {
+  const row = await db.prepare(`SELECT 1 AS available FROM trainer_versions v
+    WHERE v.state='published' AND v.revision=(SELECT MAX(t.revision) FROM trainer_versions t
+      WHERE t.slug=v.slug AND t.state IN ('published','withdrawn')) LIMIT 1`).first();
+  return Boolean(row);
+}
 export async function saveVersion(db: D1Database, data: z.infer<typeof change>, actor: string) {
   const { content, action, revision } = data;
   const current = await db

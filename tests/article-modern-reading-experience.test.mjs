@@ -732,3 +732,16 @@ test("shared compact article titles are five percent larger at each breakpoint",
   assert.match(card, /\.row\.stacked \[data-article-title\]\s*\{[^}]*font-size: clamp\(1\.2075rem, 1\.575vw, 1\.47rem\)/s);
   assert.match(section, /\.featuredContentList > :first-child \[data-article-title\]\s*\{[^}]*font-size: clamp\(1\.239rem, 2\.1vw, 1\.6275rem\)/s);
 });
+
+test("article row thumbnails remove title-only repetition but preserve descriptive editorial alt", async () => {
+  const { articleRowThumbnailAlt } = await import("../lib/article-thumbnail-alt.ts");
+  const title = "Dvojmesačná Leila hľadá domov";
+  assert.equal(articleRowThumbnailAlt(`Ilustračná fotografia k článku: ${title}`, title), "");
+  assert.equal(articleRowThumbnailAlt(title.toUpperCase(), title), "");
+  assert.equal(articleRowThumbnailAlt("Ilustračná fotografia k článku", title), "");
+  assert.equal(articleRowThumbnailAlt("  ", title), "");
+  const descriptive = "Dve svetlohnedé šteniatka za pletivom v útulku";
+  assert.equal(articleRowThumbnailAlt(descriptive, title), descriptive);
+  const contextual = `${title} – fenka leží vo voliére`;
+  assert.equal(articleRowThumbnailAlt(contextual, title), contextual);
+});

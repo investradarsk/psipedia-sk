@@ -262,9 +262,10 @@ export async function applyDogNameDayImportPlan(plan: DogNameDayImportPlan, edit
 
 
 /** Read-only public month lookup; never exposes drafts, archived records or provenance. */
-export async function getPublishedDogNameDaysForMonth(month: number) {
+export async function getPublishedDogNameDaysForMonth(month: number, options: { strict?: boolean } = {}) {
   const database = getD1Binding();
   if (!database || !Number.isInteger(month) || month < 1 || month > 12) {
+    if (options.strict) throw new Error("Kalendár psích menín je dočasne nedostupný.");
     return [] as DogNameDayResolverRecord[];
   }
   try {
@@ -279,6 +280,7 @@ export async function getPublishedDogNameDaysForMonth(month: number) {
         error: error instanceof Error ? error.message : String(error),
       }));
     }
+    if (options.strict) throw error;
     return [] as DogNameDayResolverRecord[];
   }
 }

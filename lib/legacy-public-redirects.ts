@@ -1,4 +1,12 @@
 export const legacyArticleSlugRedirects = {
+  "kolko-hodin-denne-spi-pes-stena-dospely-pes-aj-senior-maju-rozdielne-potreby": {
+    section: "starostlivost",
+    slug: "kolko-hodin-denne-potrebuje-pes-spat",
+  },
+  "zimne-prechadzky-so-psom-ako-chranit-labky-pred-solou-ladom-a-mrazom": {
+    section: "starostlivost",
+    slug: "zimne-labky-psa-posypova-sol-lad",
+  },
   "co-pes-nco-pes-nesmie-jestesmie-jest-25-potravin-ktore-mu-mozu-vazne-ublizit": {
     section: "starostlivost",
     slug: "co-pes-nesmie-jest-25-potravin-ktore-mu-mozu-vazne-ublizit",

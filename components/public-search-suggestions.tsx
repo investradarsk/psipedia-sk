@@ -166,24 +166,8 @@ export function PublicSearchSuggestions({
   }, [inputRef, enabled, isOpen, status, suggestions, selected, router, mode, onNavigate, normalizedQuery]);
 
   if (!enabled) return null;
-  if (normalizedQuery.length < 2) {
-    if (mode !== "modal") return null;
-    return (
-      <div className={styles.quickLinks} aria-label="Rýchle odkazy">
-        <p>Začni písať alebo otvor niektorú sekciu</p>
-        <div>
-          {[
-            { href: "/plemena", label: "Plemená" },
-            { href: "/adresar/veterinari", label: "Veterinári" },
-            { href: "/podujatia", label: "Podujatia" },
-            { href: "/pomoc-psom", label: "Pomoc psom" },
-          ].map((item) => (
-            <Link key={item.href} href={item.href} onClick={onNavigate}>{item.label}</Link>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  // The lightweight wrapper owns the static shortcuts for short queries.
+  if (normalizedQuery.length < 2) return null;
   if (dismissedFor === normalizedQuery) return null;
 
   let cursor = 0;

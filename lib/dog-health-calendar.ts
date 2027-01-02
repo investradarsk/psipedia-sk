@@ -61,3 +61,8 @@ export function moveHealthMonth(month: string, delta: number) {
 export function removeHealthDog(data: HealthData, id: string): HealthData {
   return { dogs:data.dogs.filter(d=>d.id!==id),entries:data.entries.filter(e=>e.dogId!==id) };
 }
+
+/** Entries are stored in save order; stable date sorting preserves that order for same-day measurements. */
+export function sortHealthEntries(entries: readonly HealthEntry[]): HealthEntry[] {
+  return [...entries].sort((a, b) => a.date.localeCompare(b.date));
+}

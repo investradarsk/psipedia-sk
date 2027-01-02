@@ -21,6 +21,7 @@ export function UniversalPageHero({
   searchDefaultValue = "",
   searchHidden = [],
   searchScope,
+  searchButtonLabel,
   allowEmptySearch = false,
   showSearch = true,
 }: {
@@ -36,6 +37,7 @@ export function UniversalPageHero({
   searchDefaultValue?: string;
   searchHidden?: Array<{ name: string; value: string }>;
   searchScope?: string;
+  searchButtonLabel?: string;
   allowEmptySearch?: boolean;
   /** Form and task pages can keep the hero without a second site-wide search. */
   showSearch?: boolean;
@@ -70,6 +72,7 @@ export function UniversalPageHero({
             defaultValue={searchDefaultValue}
             hidden={searchHidden}
             searchScope={searchScope}
+            buttonLabel={searchButtonLabel}
             allowEmpty={allowEmptySearch}
           />
         ) : null}

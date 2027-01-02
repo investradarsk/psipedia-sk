@@ -92,7 +92,6 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
   const profile = await getPublishedDirectoryProfile(category, resolvedSlug);
   if (!profile) notFound();
   const canonical = resolvedCanonical(profile.seo, directoryProfileHref(profile));
-  const presentation = getDirectoryDetailPresentation(profile);
   const reviewPage = scalar((await searchParams).reviewsPage);
   // The partner check can be slow for a signed-in visitor. Start it in
   // parallel with reviews, map, relations and commercial flags below. React
@@ -129,13 +128,14 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
       return { data: null, readError: true };
     });
   const catalogAttributesPromise = getPublicDirectoryCatalogAttributes(database, profile.id, profile.category)
+    .then((attributes) => ({ attributes, readError: false }))
     .catch((error) => {
       // Optional catalog read must never turn a public directory profile into HTTP 500.
       console.error("Public directory attributes unavailable", {
         profileId: profile.id,
         error: error instanceof Error ? error.message : String(error),
       });
-      return [];
+      return { attributes: [], readError: true };
     });
   const publicMapPromise = getPublicMapItemsForEntity(
     { entityType: "DIRECTORY_PROFILE", entityId: profile.id },
@@ -175,7 +175,7 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
   const relatedStationsPromise = profile.category === "chovatelske-kluby"
     ? listPublicClubStationLinks((env as unknown as { DB: D1Database }).DB, profile.id).catch(() => [])
     : Promise.resolve([]);
-  const [articleLinks, partnerState, reviewResult, catalogAttributes, commercial, publicMap, relatedBreeds, locationDiscoveryLinks, relatedClubs, relatedStations] =
+  const [articleLinks, partnerState, reviewResult, catalogResult, commercial, publicMap, relatedBreeds, locationDiscoveryLinks, relatedClubs, relatedStations] =
     await Promise.all([
       getPublicProfileArticleLinks({ kind: "directory", category: profile.category, profileHrefs: [directoryProfileHref(profile)] }),
       partnerStatePromise,
@@ -188,6 +188,17 @@ export default async function DirectoryProfilePage({ params, searchParams }: Pro
       relatedClubsPromise,
       relatedStationsPromise,
     ]);
+  const catalogAttributes = catalogResult.attributes;
+  // This is the existing category-scoped V3 attributes projection; it never
+  // reads historical facts. The static veterinary "Pohotovosť" definition
+  // maps to attr.vet.emergency, exactly the list/map predicate.
+  const emergencyAttribute = catalogAttributes.find((attribute) => attribute.label === "Pohotovosť");
+  const emergencyChoice = profile.category !== "veterinari" ? undefined
+    : catalogResult.readError ? "unavailable"
+    : emergencyAttribute?.value === "Áno" ? "yes"
+    : emergencyAttribute?.value === "Nie" ? "no"
+    : null;
+  const presentation = getDirectoryDetailPresentation(profile, emergencyChoice);
   const publicMapPresentation = { ...publicMap, ...getPublicMapRuntime() };
   const schema = buildDirectoryProfileJsonLd({ profile, presentation, canonical, relatedBreeds });
   return (

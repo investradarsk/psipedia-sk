@@ -19,7 +19,7 @@ import { AdminLexicalTextField } from "@/components/admin-lexical-text-field";
 import { AdminLexicalAppendButton } from "@/components/admin-lexical-append-button";
 import { appendLexicalPlainText } from "@/lib/editorial-lexical-append";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { BreedEditorOptions, BreedSport, ManagedBreed } from "@/lib/breed-store";
 import { breedAdminDirtyPaths } from "@/lib/breed-admin-dirty-patch.mjs";
@@ -207,6 +207,20 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
   }
   function moveSport(index:number,direction:-1|1){setForm((current)=>{const sports=[...current.sports];const target=index+direction;if(target<0||target>=sports.length)return current;[sports[index],sports[target]]=[sports[target],sports[index]];return {...current,sports};});}
   function removeSport(index:number){setForm((current)=>({...current,sports:current.sports.filter((_,itemIndex)=>itemIndex!==index)}));}
+
+  // The mobile workspace unpins its navigation and footer while a text field
+  // is focused. Blurring that field on pointer-down can re-pin both controls
+  // and move the save button before pointer-up, silently losing the click.
+  // Retain text focus for pointer activation; the native click/submit and
+  // keyboard focus/activation are unchanged. Saving then makes the form inert.
+  function keepBreedEditorFocusForSave(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || !event.isPrimary || window.innerWidth > 820) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.closest(".admin-breed-editor") &&
+      active.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea, [contenteditable="true"], [role="textbox"]')) {
+      event.preventDefault();
+    }
+  }
 
   async function save(status:"draft"|"published"){
     if (saving || savePendingRef.current || uploadPending.current) return;
@@ -430,14 +444,14 @@ export function AdminBreedEditor({ breed, initialReview=null, returnHref = "/adm
         }
         primary={<>
           {form.status === "published" ? (
-            <AdminActionButton variant="primary" type="submit" form="breed-canonical-editor-form" disabled={saving||uploading}>
+            <AdminActionButton variant="primary" type="submit" form="breed-canonical-editor-form" onPointerDown={keepBreedEditorFocusForSave} disabled={saving||uploading}>
               {saving?"Ukladám…":"Uložiť zmeny"}
             </AdminActionButton>
           ) : <>
-            <AdminActionButton variant="secondary" type="submit" form="breed-canonical-editor-form" disabled={saving||uploading}>
+            <AdminActionButton variant="secondary" type="submit" form="breed-canonical-editor-form" onPointerDown={keepBreedEditorFocusForSave} disabled={saving||uploading}>
               {saving?"Ukladám…":"Uložiť koncept"}
             </AdminActionButton>
-            <AdminActionButton variant="primary" disabled={saving||uploading} onClick={()=>void save("published")}>
+            <AdminActionButton variant="primary" onPointerDown={keepBreedEditorFocusForSave} disabled={saving||uploading} onClick={()=>void save("published")}>
               {saving?"Ukladám…":"Publikovať profil"}
             </AdminActionButton>
           </>}

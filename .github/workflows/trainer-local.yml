@@ -74,12 +74,13 @@ jobs:
           fi
       - name: Verify homepage, planner, account separation and local storage
         run: |
-          mkdir -p trainer-evidence
-          node tests/trainer-browser.mjs 2>&1 | tee trainer-evidence/test.log
+          mkdir -p .e2e-artifacts/trainer
+          node tests/trainer-browser.mjs 2>&1 | tee .e2e-artifacts/trainer/test.log
           exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: trainer-${{ github.event.pull_request.head.sha }}
-          path: trainer-evidence
+          path: .e2e-artifacts/trainer
+          include-hidden-files: true
           retention-days: 7

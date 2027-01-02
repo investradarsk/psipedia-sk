@@ -39,7 +39,7 @@ test("EDITORIAL-4 subsection SQL applies portal_subpage before LIMIT/OFFSET", ()
 });
 
 test("EDITORIAL-4 news and all-articles archives are independent", () => {
-  assert.match(archive, /title: "Všetky články"/);
+  assert.match(archive, /title: state\.page > 1 && policy\.index \? `Všetky články – strana \$\{state\.page\}` : "Všetky články"/);
   assert.match(portalRoute, /if \(slug === "novinky"\) return <NewsHub/);
   assert.doesNotMatch(portalRoute, /permanentRedirect\("\/clanky"\)/);
 });

@@ -39,13 +39,17 @@ function oneQueryDatabase(rows = []) {
   };
 }
 
-test("article -> breed reader uses only the explicit relation and canonical public breed winners", () => {
+test("article -> breed reader prefers explicit relations, narrowly reviewed fallbacks and canonical winners", () => {
   const now = new Date("2026-09-30T00:00:00.000Z");
   const query = buildArticleRelatedBreedsQuery("explicit-article", now, 4);
   assert.ok(query);
   assert.deepEqual(query.bindings, ["explicit-article", now.toISOString(), 4]);
   assert.match(query.sql, /JOIN breed_article_relations r ON r\.article_id = a\.id/);
   assert.match(query.sql, /JOIN managed_breeds b ON b\.id = r\.breed_id/);
+  const reviewed = buildArticleRelatedBreedsQuery("portugalsky-vodny-pes-historia-rybari", now, 4);
+  assert.match(reviewed.sql, /JOIN effective_breed_article_links r ON r\.article_id = a\.id/);
+  assert.match(reviewed.sql, /FROM breed_article_relations r JOIN canonical_breeds b/);
+  assert.match(reviewed.sql, /NOT EXISTS \(SELECT 1 FROM explicit_breed_links/);
   assert.match(query.sql, /a\.status = 'published'/);
   assert.match(query.sql, /a\.status = 'scheduled'/);
   assert.match(query.sql, /a\.published_at <= \?/);
@@ -174,7 +178,7 @@ test("articles expose explicit breed relations without inventing heuristic direc
     readFile(new URL("../lib/content-relations.ts", import.meta.url), "utf8"),
     readFile(new URL("../components/article-detail.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(relations, /JOIN breed_article_relations r ON r\.article_id = a\.id/);
+  assert.match(relations, /JOIN effective_breed_article_links r ON r\.article_id = a\.id/);
   assert.match(articleDetail, /<RelatedBreedList breeds=\{relatedBreeds\}/);
   assert.doesNotMatch(relations, /article_directory_relations|article_help_relations/);
 });

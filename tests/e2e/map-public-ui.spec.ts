@@ -268,6 +268,118 @@ test.beforeEach(async ({ page }, testInfo) => {
   });
 });
 
+// Real geographic scopes matter: unlike the general UI mock, this regression
+// filters by the requested bounding box as well as region/name.
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "MAP scope mobile" : "MAP scope desktop", () => {
+    test.use({
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+      isMobile: mobile, hasTouch: mobile,
+    });
+    test("event map cards display the complete local date range without inventing time", async ({ page }) => {
+      const entries = [
+        { ...eventItem, id: "event:31", entityId: 31, name: "Viacdňové preteky", eventStart: "2030-10-01T22:30:00Z", eventEnd: "2030-10-03T06:00:00Z" },
+        { ...eventItem, id: "event:32", entityId: 32, name: "Jednodňové preteky", eventStart: "2030-10-01T07:00:00Z", eventEnd: "2030-10-01T15:00:00Z" },
+        { ...eventItem, id: "event:33", entityId: 33, name: "Bez dátumu konca", eventStart: "2030-10-01T07:00:00Z", eventEnd: undefined },
+        { ...eventItem, id: "event:34", entityId: 34, name: "Neplatný koniec", eventStart: "2030-10-01T07:00:00Z", eventEnd: "invalid" },
+      ];
+      await page.route("**/api/map?**", async (route) => {
+        await json(route, 200, { mode: "items", items: entries, meta: responseMeta(new URL(route.request().url()), entries.length) });
+      });
+      await page.goto("/mapa?category=events");
+      await expect(page.getByTestId("map-test-renderer")).toBeVisible();
+      if (mobile) await page.getByRole("button", { name: "Výsledky" }).click();
+      const longCard = page.getByTestId("map-card-event:31");
+      await expect(longCard).toContainText(/2\.\s*–\s*3\.\s*(?:októbra|10\.)\s*2030/);
+      for (const id of [32, 33, 34]) {
+        const card = page.getByTestId("map-card-event:" + id);
+        await expect(card).toContainText("1. októbra 2030");
+        await expect(card).not.toContainText(/1\.\s*–/);
+      }
+    });
+
+    test("explicit region and submitted search replace an older geographic viewport without clearing category", async ({ page }) => {
+      const entries = [
+        { ...serviceItem, id: "service:101", entityId: 101, name: "Západ A", href: "/adresar/veterinari/zapad-a" },
+        { ...serviceItem, id: "service:102", entityId: 102, name: "Západ B", href: "/adresar/veterinari/zapad-b", latitude: 48.32 },
+        { ...serviceItem, id: "service:201", entityId: 201, name: "Východ A", href: "/adresar/veterinari/vychod-a", latitude: 48.72, longitude: 21.25, city: "Košice", district: "Košice I", region: "Košický kraj", displayLocation: "Košice · Košický kraj" },
+        { ...serviceItem, id: "service:202", entityId: 202, name: "Východ B", href: "/adresar/veterinari/vychod-b", latitude: 48.73, longitude: 21.26, city: "Košice", district: "Košice I", region: "Košický kraj", displayLocation: "Košice · Košický kraj" },
+      ];
+      const requests: URL[] = [];
+      await page.route("**/api/map?**", async route => {
+        const url = new URL(route.request().url());
+        requests.push(url);
+        const meta = responseMeta(url, 0), { bbox, zoom } = meta;
+        const region = url.searchParams.get("region") || "";
+        const search = (url.searchParams.get("search") || "").toLowerCase();
+        const category = url.searchParams.get("category") || "";
+        const matching = entries.filter(item =>
+          item.latitude >= bbox.south && item.latitude <= bbox.north &&
+          item.longitude >= bbox.west && item.longitude <= bbox.east &&
+          (!region || item.region === region) && (!category || item.category === category) &&
+          (!search || item.name.toLowerCase().includes(search)));
+        if (zoom < 9 && !search && matching.length > 1) {
+          const grouped = ["Nitriansky kraj", "Košický kraj"].map(r => matching.filter(item => item.region === r)).filter(group => group.length);
+          const clusters = grouped.map(group => ({
+            id: group[0].region === "Nitriansky kraj" ? "cluster:scope-west" : "cluster:scope-east",
+            label: group[0].region === "Nitriansky kraj" ? "Oblasť Nitra" : "Oblasť Košice",
+            latitude: group[0].latitude, longitude: group[0].longitude,
+            count: group.length, categoryCounts: { services: group.length, organizations: 0, events: 0 },
+          }));
+          await json(route, 200, { mode: "clusters", clusters, meta: responseMeta(url, clusters.length, {matched: matching.length}) });
+          return;
+        }
+        await json(route, 200, { mode: "items", items: matching, meta: responseMeta(url, matching.length) });
+      });
+      const geom = (url: URL) => ["zoom", "north", "south", "east", "west"].map(key => url.searchParams.get(key));
+      const last = () => requests.at(-1)!;
+      await page.goto("/mapa");
+      await expect(page.getByTestId("map-cluster-summary")).toBeAttached();
+      const country = geom(last());
+      if (mobile) await page.getByRole("button", { name: "Výsledky" }).click();
+      const westArea = page.getByRole("button", { name: /Oblasť Nitra.*Zobraziť zoznam/ });
+      const eastArea = page.getByRole("button", { name: /Oblasť Košice.*Zobraziť zoznam/ });
+      await westArea.click();
+      await expect(page.getByTestId("map-card-service:101")).toBeVisible();
+      const local = geom(last());
+      expect(local).not.toEqual(country);
+      await page.getByRole("button", { name: "Služby", exact: true }).click();
+      await expect.poll(() => last().searchParams.get("category")).toBe("services");
+      expect(geom(last())).toEqual(local);
+      const pickRegion = async (label: string) => {
+        const filterBox = mobile ? page.getByTestId("map-filter-dialog") : page.getByTestId("map-desktop-filters");
+        if (mobile) await page.getByRole("button", { name: /^Filtre/ }).click();
+        else {
+          const toggle = page.getByRole("button", { name: /Ďalšie filtre/ });
+          if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+        }
+        await filterBox.getByLabel("Kraj").selectOption(label);
+        if (mobile) await filterBox.getByRole("button", { name: "Použiť filtre" }).click();
+      };
+      await pickRegion("Košický kraj");
+      await expect(eastArea).toBeVisible();
+      await expect(westArea).toHaveCount(0);
+      await expect.poll(() => geom(last())).toEqual(country);
+      expect(last().searchParams.get("region")).toBe("Košický kraj");
+      expect(last().searchParams.get("category")).toBe("services");
+
+      await pickRegion("Všetky kraje");
+      await expect(westArea).toBeVisible();
+      await westArea.click();
+      await expect(page.getByTestId("map-card-service:101")).toBeVisible();
+      await page.getByLabel("Vyhľadávanie v mape").fill("Východ A");
+      await expect(page.getByTestId("map-empty-state")).toBeVisible();
+      await page.getByRole("search", { name: "Hľadať na mape" }).getByRole("button", { name: "Hľadať" }).click();
+      await expect(page.getByTestId("map-card-service:201")).toBeVisible();
+      await expect.poll(() => geom(last())).toEqual(country);
+      expect(last().searchParams.get("category")).toBe("services");
+      expect(last().searchParams.get("search")).toBe("Východ A");
+      expect(new URL(page.url()).searchParams.get("search")).toBe("Východ A");
+      await expectNoHorizontalOverflow(page);
+    });
+  });
+}
+
 test.describe("MAP-1D desktop", () => {
   test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -335,6 +447,7 @@ test.describe("MAP-1D desktop", () => {
     await expect(page.getByTestId("map-test-renderer")).toBeVisible();
     await expect(page.getByTestId("map-card-service:1")).toBeVisible();
 
+    const baseline = new URL(mock.requests.at(-1)!);
     await page.getByLabel("Vyhľadávanie v mape").fill("cluster");
     await expect(page.getByRole("heading", { level: 2, name: "4 oblasti · 7 výsledkov" })).toBeVisible();
     await expect(page.getByTestId("map-results-guidance")).toContainText("Vyber oblasť v zozname alebo na mape");
@@ -351,6 +464,18 @@ test.describe("MAP-1D desktop", () => {
     const zoomRequestDelta = mock.requests.length - requestsBeforeZoom;
     console.log(`MAP_UI_REQUESTS cluster_zoom_delta=${zoomRequestDelta}`);
     expect(zoomRequestDelta).toBe(1);
+    await expect(page.getByRole("button", { name: "Všetky oblasti Slovenska" })).toBeVisible();
+    await page.getByRole("button", { name: "Organizácie", exact: true }).click();
+    await expect(page.getByTestId("map-card-service:1")).toHaveCount(0);
+    await page.getByRole("button",{name:/Ďalšie filtre/}).click();
+    await page.getByTestId("map-desktop-filters").getByRole("button",{name:"Zrušiť filtre"}).click();
+    await expect(page.getByRole("button", {name:"Všetky oblasti Slovenska"})).toHaveCount(0);
+    await expect(page).toHaveURL(/\/mapa$/);
+    await expect(page.getByTestId("map-card-service:1")).toBeVisible();
+    await expect.poll(()=>{
+      const u=new URL(mock.requests.at(-1)!);
+      return ["zoom","north","south","east","west","search","category"].map(key=>u.searchParams.get(key));
+    }).toEqual(["zoom","north","south","east","west","search","category"].map(key=>baseline.searchParams.get(key)));
   });
 
   test("singleton cluster is exposed as an item marker and selects without zoom-only navigation", async ({ page }) => {
@@ -510,6 +635,30 @@ test.describe("MAP-1D mobile", () => {
     ).__PSIPEDIA_MAP_INIT_COUNT__)).toBe(1);
     const axe = await new AxeBuilder({ page }).include("main").analyze();
     expect(axe.violations).toEqual([]);
+  });
+
+  test("mobile clear filters restores all Slovak areas after cluster zoom", async ({ page }) => {
+    const mock = await installMapApiMock(page);
+    await page.goto("/mapa");
+    await expect(page.getByTestId("map-card-service:1")).toBeAttached();
+    const baseline = new URL(mock.requests.at(-1)!);
+    await page.getByLabel("Vyhľadávanie v mape").fill("cluster");
+    await expect(page.getByTestId("map-cluster-summary")).toBeAttached();
+    await page.getByTestId("cluster-cluster:nitra").click();
+    await expect.poll(()=>Number(new URL(mock.requests.at(-1)!).searchParams.get("zoom"))).toBeGreaterThan(Number(baseline.searchParams.get("zoom")));
+    await expect(page.getByTestId("marker-service:1")).toBeVisible();
+    await page.getByRole("button", { name: /^Filtre/ }).click();
+    const dialog = page.getByTestId("map-filter-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button",{name:"Zrušiť filtre"}).click();
+    await dialog.getByRole("button",{name:"Použiť filtre"}).click();
+    await expect(page.getByRole("button", {name:"Všetky oblasti Slovenska"})).toHaveCount(0);
+    await expect(page).toHaveURL(/\/mapa$/);
+    await expect(page.getByTestId("map-card-service:1")).toBeVisible();
+    await expect.poll(()=>{
+      const u=new URL(mock.requests.at(-1)!);
+      return ["zoom","north","south","east","west","search","category"].map(key=>u.searchParams.get(key));
+    }).toEqual(["zoom","north","south","east","west","search","category"].map(key=>baseline.searchParams.get(key)));
   });
 
   test("singleton marker selects and exposes its result without automatic detail navigation", async ({ page }) => {

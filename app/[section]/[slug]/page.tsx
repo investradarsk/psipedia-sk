@@ -9,13 +9,15 @@ import { listPriorityEditorialLinks } from "@/lib/priority-editorial-links";
 import { ArticleDetail } from "@/components/article-detail";
 import { ArticleShopBlock } from "@/components/public-shop-content-block";
 import { NewsHub } from "@/components/news-hub";
+import { NEWS_ARCHIVE_INDEX_OPTIONS, newsArchiveHref, newsArchiveReadOptions, newsArchiveSlice, parseNewsArchive } from "@/lib/news-archive";
+import { publicSubpageMetaDescription } from "@/lib/subpage-seo-copy";
 import { EventDetail } from "@/components/event-detail";
 import { EventsPage } from "@/components/events-page";
 import { PortalTopic } from "@/components/portal-topic";
 import { PuppyEquipmentPage } from "@/components/puppy-equipment-page";
 import { DogHealthCalendarPage } from "@/components/dog-health-calendar-page";
 import { DogCalculatorsPage } from "@/components/dog-calculators-page";
-import { getAllPublishedArticleSummaries, getPublishedArticle, getPublishedArticleAuthorProfile, getPublishedArticleSummaries } from "@/lib/article-store";
+import { getPublishedArticle, getPublishedArticleAuthorProfile, getPublishedArticleSummaries } from "@/lib/article-store";
 import { getArticleMagazineData } from "@/lib/article-magazine";
 import { getArticleDiscoveryData } from "@/lib/article-discovery";
 import { getQualifiedContentViewCount } from "@/lib/content-analytics";
@@ -52,6 +54,12 @@ export function generateStaticParams() {
     .map((subpage) => ({ section: section.slug, slug: subpage.slug })));
 }
 
+function isPaginatedEditorialTopic(section: string, slug: string) {
+  return ["steniatka", "starostlivost", "aktivity"].includes(section) &&
+    !(section === "steniatka" && slug === "vybava") &&
+    !(section === "starostlivost" && ["kalkulacky", "zdravotny-kalendar"].includes(slug));
+}
+
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { section, slug } = await params;
   const rawSearchParams = await searchParams;
@@ -71,6 +79,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       description: copy.description,
       path: `/podujatia/${slug}`,
       searchParams: rawSearchParams,
+      indexPagination: true,
+      paginationParam: "strana",
     });
   }
   const portalTopic = await getManagedPortalSubpage(section, slug);
@@ -78,9 +88,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (portalTopic) {
     const metadata = buildListingPageMetadata({
       title: portalTopic.subpage.seoTitle || `${portalTopic.subpage.label} – ${portalTopic.section.label}`,
-      description: portalTopic.subpage.metaDescription || portalTopic.subpage.description,
+      description: publicSubpageMetaDescription(`/${portalTopic.section.slug}/${portalTopic.subpage.slug}`, portalTopic.subpage),
       path: `/${portalTopic.section.slug}/${portalTopic.subpage.slug}`,
       searchParams: rawSearchParams,
+      ...((section === "novinky" && getNewsCategory(slug)) || isPaginatedEditorialTopic(section, slug) ? NEWS_ARCHIVE_INDEX_OPTIONS : {}),
     });
     if (section === "recenzie" && !portalSubpageHasEditorialValue(portalTopic.subpage)) {
       const reviews = await getPublishedReviewSummaries(slug, 1);
@@ -132,22 +143,22 @@ export default async function PortalContentPage({ params, searchParams }: Props)
     if (parseEventListing(rawSearchParams, eventType).page > events.pages) {
       redirect(eventListingPageHref(path, rawSearchParams, events.pages));
     }
-    const policy = resolveListingIndexPolicy(path, rawSearchParams);
+    const policy = resolveListingIndexPolicy(path, rawSearchParams, { indexPagination: true, paginationParam: "strana" });
     const copy = eventTypeListingSeo(eventType);
-    const schema = policy.kind === "clean" ? buildCollectionPageJsonLd({
+    const schema = policy.index && events.events.length ? buildCollectionPageJsonLd({
       name: copy.title,
       description: copy.description,
-      path,
+      path: policy.canonicalPath,
       breadcrumbs: [
         { name: "Domov", path: "/" },
         { name: "Podujatia", path: "/podujatia" },
-        { name: copy.title, path },
+        { name: copy.title, path: policy.canonicalPath },
       ],
       items: events.events
         .filter((event) => event.eventType === eventType)
         .map((event) => ({ name: event.title, path: eventHref(event) })),
     }) : null;
-    return <>{schema && <StructuredData value={schema} />}<EventsPage listing={events} filters={parseEventListing(rawSearchParams, eventType)} events={events.events} calendarEvents={calendarEvents?.events} calendarSummaries={calendarEvents?.summaries} initialCalendarUnavailable={calendarEvents === null} initialCalendarMonth={calendarMonth} initialDay={scalar(rawSearchParams.den) ?? ""} initialType={eventType} initialTime={eventTimeFilterFromParam(rawSearchParams.termin)} initialQuery={eventSearchQueryFromParam(rawSearchParams.q)} initialRegion={eventRegionFilterFromParam(rawSearchParams.region)} initialMonth={eventMonthFilterFromParam(rawSearchParams.mesiac)} /></>;
+    return <>{schema && <StructuredData value={schema} />}<EventsPage listing={events} filters={parseEventListing(rawSearchParams, eventType)} events={events.events} calendarEvents={calendarEvents?.events} calendarSummaries={calendarEvents?.summaries} initialCalendarUnavailable={calendarEvents === null} initialCalendarMonth={calendarMonth} initialCalendarExplicit={Boolean(eventMonthFilterFromParam(rawSearchParams.kalendar))} initialDay={scalar(rawSearchParams.den) ?? ""} initialType={eventType} initialTime={eventTimeFilterFromParam(rawSearchParams.termin)} initialQuery={eventSearchQueryFromParam(rawSearchParams.q)} initialRegion={eventRegionFilterFromParam(rawSearchParams.region)} initialMonth={eventMonthFilterFromParam(rawSearchParams.mesiac)} /></>;
   }
   const managedSection = await getManagedPortalSection(section);
   if (!managedSection?.visible) notFound();
@@ -157,7 +168,7 @@ export default async function PortalContentPage({ params, searchParams }: Props)
     if (typeRedirect) redirect(typeRedirect);
     const calendarMonth = resolveCalendarMonth(parseEventListing(rawSearchParams).day?.slice(0, 7) || eventMonthFilterFromParam(rawSearchParams.kalendar), eventMonthFilterFromParam(rawSearchParams.mesiac), bratislavaDateKey());
     const [events, calendarEvents] = await Promise.all([retryTransientPublicRead(() => getPublishedEventListing(parseEventListing(rawSearchParams)), { stage: "events_listing" }), settleOptionalRead("events_calendar", retryTransientPublicRead(() => getPublicEventCalendar(parseEventListing(rawSearchParams, eventType ?? 'Všetky'), calendarMonth, scalar(rawSearchParams.den) ?? ''), { stage: "events_calendar" }), null)]);
-    return <EventsPage listing={events} filters={parseEventListing(rawSearchParams)} events={events.events} calendarEvents={calendarEvents?.events} calendarSummaries={calendarEvents?.summaries} initialCalendarUnavailable={calendarEvents === null} initialCalendarMonth={calendarMonth} initialDay={scalar(rawSearchParams.den) ?? ""} initialTime={eventTimeFilterFromParam(rawSearchParams.termin)} initialQuery={eventSearchQueryFromParam(rawSearchParams.q)} initialRegion={eventRegionFilterFromParam(rawSearchParams.region)} initialMonth={eventMonthFilterFromParam(rawSearchParams.mesiac)} />;
+    return <EventsPage listing={events} filters={parseEventListing(rawSearchParams)} events={events.events} calendarEvents={calendarEvents?.events} calendarSummaries={calendarEvents?.summaries} initialCalendarUnavailable={calendarEvents === null} initialCalendarMonth={calendarMonth} initialCalendarExplicit={Boolean(eventMonthFilterFromParam(rawSearchParams.kalendar))} initialDay={scalar(rawSearchParams.den) ?? ""} initialTime={eventTimeFilterFromParam(rawSearchParams.termin)} initialQuery={eventSearchQueryFromParam(rawSearchParams.q)} initialRegion={eventRegionFilterFromParam(rawSearchParams.region)} initialMonth={eventMonthFilterFromParam(rawSearchParams.mesiac)} />;
   }
   const portalTopic = await getManagedPortalSubpage(section, slug);
   if (portalTopic && section === "steniatka" && slug === "vybava") {
@@ -175,17 +186,22 @@ export default async function PortalContentPage({ params, searchParams }: Props)
   if (portalTopic && section === "novinky") {
     const newsCategory = getNewsCategory(slug);
     if (newsCategory) {
-      return <NewsHub articles={await getAllPublishedArticleSummaries({ portalSection: "novinky" })} section={portalTopic.section} activeCategory={newsCategory.slug} landingPath="/novinky" />;
+      const state = parseNewsArchive(await searchParams);
+      const rows = await retryTransientPublicRead(() => getPublishedArticleSummaries(newsArchiveReadOptions(state, newsCategory.slug)), { stage: "section_articles" });
+      if (state.page > 1 && !rows.length) redirect(newsArchiveHref(`/novinky/${newsCategory.slug}`, 1, state.query));
+      const archive = newsArchiveSlice(rows, state);
+      return <NewsHub articles={archive.articles} pagination={archive} section={portalTopic.section} activeCategory={newsCategory.slug} landingPath="/novinky" />;
     }
   }
   if (portalTopic && section === "recenzie") {
     return <PortalTopic {...portalTopic} articles={await getPublishedReviewSummaries(slug, 120)} />;
   }
   if (portalTopic) {
-    const isEditorialSubsection = ["steniatka", "starostlivost", "aktivity"].includes(section);
+    const isEditorialSubsection = isPaginatedEditorialTopic(section, slug);
     if (isEditorialSubsection) {
       const params = await searchParams;
-      const requestedPage = Number(scalar(params.strana) ?? "1");
+      const rawPage = (scalar(params.strana) ?? "").trim();
+      const requestedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1;
       const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
         ? Math.min(requestedPage, 10000) : 1;
       const pageSize = 12;
@@ -196,8 +212,12 @@ export default async function PortalContentPage({ params, searchParams }: Props)
         limit: pageSize + 1,
         offset: (page - 1) * pageSize,
       });
+      const path = `/${portalTopic.section.slug}/${portalTopic.subpage.slug}`;
+      if (page > 1 && !results.length) redirect(path);
+      if (requestedPage > 10000) redirect(path);
+      const policy = resolveListingIndexPolicy(path, params, NEWS_ARCHIVE_INDEX_OPTIONS);
       return <PortalTopic {...portalTopic} articles={results.slice(0, pageSize)}
-        pagination={{ page, hasNext: results.length > pageSize }} />;
+        pagination={{ page, hasNext: results.length > pageSize }} listingSchemaPath={policy.index ? policy.canonicalPath : null} />;
     }
     return <PortalTopic {...portalTopic} articles={await getPublishedArticleSummaries({
       portalSection: portalTopic.section.slug as ArticlePortalSection, limit: 120,

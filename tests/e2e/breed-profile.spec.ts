@@ -113,12 +113,15 @@ test("breed atlas: compact header, legacy energy normalization, filters and comp
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();
   const firstValue = await first.inputValue();
-  await expect(second.locator(`option[value="${firstValue}"]`)).toHaveAttribute("disabled", "");
+  await expect(second.locator(`option[value="${firstValue}"]`)).toHaveCount(0);
+  await expect(page.getByText("Vyber dve rozdielne plemená.", { exact: false })).toBeVisible();
   const beforeFirstValue = await first.inputValue();
   const beforeSecondValue = await second.inputValue();
   await page.getByRole("button", { name: "Vymeniť poradie plemien" }).click();
   await expect(first).toHaveValue(beforeSecondValue);
   await expect(second).toHaveValue(beforeFirstValue);
+  await expect(first.locator(`option[value="${beforeFirstValue}"]`)).toHaveCount(0);
+  await expect(second.locator(`option[value="${beforeSecondValue}"]`)).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "Breed compare at 390px");
@@ -137,6 +140,8 @@ test("comparison keeps a chosen pair when shared or reloaded", async ({ page }) 
   );
   expect(alternative).toBeTruthy();
   await first.selectOption(alternative!);
+  await expect(second.locator(`option[value="${alternative}"]`)).toHaveCount(0);
+  await expect(second.locator(`option[value="${defaultFirst}"]`)).toHaveCount(1);
   await expect(page).toHaveURL((url) =>
     url.searchParams.get("prve") === alternative &&
     url.searchParams.get("druhe") === defaultSecond &&
@@ -153,6 +158,8 @@ test("comparison keeps a chosen pair when shared or reloaded", async ({ page }) 
   await page.goto(sharedUrl.href);
   await expect(first).toHaveValue(defaultSecond);
   await expect(second).toHaveValue(alternative!);
+  await expect(first.locator(`option[value="${alternative}"]`)).toHaveCount(0);
+  await expect(second.locator(`option[value="${defaultSecond}"]`)).toHaveCount(0);
 
   sharedUrl.searchParams.set("druhe", defaultSecond);
   await page.goto(sharedUrl.href);

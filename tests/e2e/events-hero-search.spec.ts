@@ -159,3 +159,19 @@ test("invalid filters remain bounded and search stays escaped", async ({ page })
     "(max-width: 620px) 100vw, (max-width: 1228px) calc(100vw - 48px), 1180px",
   );
 });
+
+test("realistic long event excerpts are discoverable from the public hero search", async ({ page }) => {
+  await page.goto("/podujatia?termin=vsetky&mesiac=2026-10", { waitUntil: "domcontentloaded" });
+  const form = page.locator('[data-public-search-form="events"]');
+  const input = page.getByRole("textbox", { name: "Hľadať podujatia", exact: true });
+  for (const query of ["E2E Košice", "E2E kosice", "E2E KOŠICE"]) {
+    await input.fill(query);
+    await form.getByRole("button", { name: "Hľadať", exact: true }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("q") === query);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Podujatia");
+    await expect(page.locator("[data-event-range]")).toContainText("1–12 z 195");
+    await expect(page.locator("[data-event-card]")).toHaveCount(12);
+    await expect(page.locator('[data-calendar-date="2026-10-15"]')).toHaveAttribute("data-count", "195");
+    await expect(page.getByText("Stránku sa nepodarilo načítať")).toHaveCount(0);
+  }
+});

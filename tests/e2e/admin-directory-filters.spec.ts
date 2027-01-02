@@ -555,6 +555,69 @@ test.describe("admin directory v2", () => {
     expect(cleanup.ok()).toBeTruthy();
   });
 
+  test("Admin emergency filter remains editable independently of Services V3 and persists in a draft", async ({ page, baseURL }, testInfo) => {
+    const host = new URL(baseURL ?? "http://localhost").hostname;
+    test.skip(!["localhost", "127.0.0.1", "::1"].includes(host), "Isolated disposable fixtures only.");
+    await page.goto("/admin/adresar/novy");
+    await expect(page.locator("form.admin-directory-editor")).toHaveAttribute("data-hydrated", "true");
+    await page.getByLabel("Kategória").selectOption("veterinari");
+    await page.getByLabel("Názov profilu").fill("Emergency Admin Facet Fixture " + testInfo.project.name);
+    await page.getByLabel("Krátky popis").fill("Syntetický veterinárny profil pre izolovaný test.");
+    await openDirectoryEditorSection(page, "Obsah");
+    await page.getByLabel("Podrobný popis").fill("Lokálny test samostatného kategóriového filtra veterinárnej pohotovosti. Tento koncept nie je verejný.");
+    const categoryFields = page.getByRole("region", { name: "Kategóriové filtre" });
+    await expect(categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true })).toBeVisible();
+    await expect(categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true })).toHaveValue("");
+    await expect(categoryFields.getByRole("combobox", { name: "Návštevy doma", exact: true })).toHaveCount(0);
+    await expect(categoryFields.locator("[data-emergency-filter-authority]")).toContainText("používa výlučne Pohotovosť v sekcii Služby V3");
+
+    // Create a private draft first. The real independent category write is
+    // exercised on the existing editor below, not through an API mock.
+    await page.getByRole("button", { name: "Uložiť koncept" }).click();
+    await page.waitForURL(/\/admin\/adresar\/\d+\?vytvorene=1/);
+    const id = Number(page.url().match(/\/admin\/adresar\/(\d+)/)?.[1]);
+    expect(Number.isSafeInteger(id)).toBeTruthy();
+    await expect(page.locator("form.admin-directory-editor")).toHaveAttribute("data-directory-profile-id", String(id));
+    await expect(page.locator("form.admin-directory-editor")).toHaveAttribute("data-hydrated", "true");
+    const api = "/api/admin/directory/" + id;
+    const origin = new URL(page.url()).origin;
+    try {
+      const initial = await page.request.get(api);
+      expect(initial.ok()).toBeTruthy();
+      const before = (await initial.json()).profile;
+      expect(before.status).toBe("draft");
+      expect(before.importData["_psipedia_filter_v1_veterinari_emergency"]).toBeUndefined();
+
+      await openDirectoryEditorSection(page, "Obsah");
+      await categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true }).selectOption("yes");
+      await expect(categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true })).toHaveValue("yes");
+      const [patchResponse] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(api) &&
+          response.request().method() === "PATCH" &&
+          response.request().postDataJSON()?.action === "set-category-filters"),
+        page.getByRole("button", { name: "Uložiť koncept" }).click(),
+      ]);
+      expect(patchResponse.status()).toBe(200);
+      expect(patchResponse.request().postDataJSON().filterPatch.updates).toEqual({ "veterinari.emergency": "yes" });
+      expect((await patchResponse.json()).profile.importData["_psipedia_filter_v1_veterinari_emergency"]).toBe("yes");
+      await expect(page.locator("form.admin-directory-editor").getByText("Koncept je bezpečne uložený.")).toBeVisible();
+      const readback = await page.request.get(api);
+      expect(readback.ok()).toBeTruthy();
+      const stored = (await readback.json()).profile;
+      expect(stored.status).toBe("draft");
+      expect(stored.importData["_psipedia_filter_v1_veterinari_emergency"]).toBe("yes");
+      expect(stored.importData["Pohotovosť"]).toBe(before.importData["Pohotovosť"]);
+
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.locator("form.admin-directory-editor")).toHaveAttribute("data-hydrated", "true");
+      await openDirectoryEditorSection(page, "Obsah");
+      await expect(categoryFields.getByRole("combobox", { name: "Pohotovosť", exact: true })).toHaveValue("yes");
+    } finally {
+      const cleanup = await page.request.delete(api, { headers: { Origin: origin } });
+      expect(cleanup.ok()).toBeTruthy();
+    }
+  });
+
   test("keyboard, dialog focus, Axe and 390px overflow remain clean", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/adresar?category=veterinari&status=draft&q=E2E", { waitUntil: "load" });

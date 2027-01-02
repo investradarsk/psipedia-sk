@@ -453,6 +453,22 @@ test("dog health calendar stores separate dog profiles, completed weights and pl
   }
 });
 
+test("health calendar shows the newest same-day weight after reloading legacy records", async ({page})=>{
+  await page.evaluate(() => localStorage.setItem("psipedia-dog-health-v1", JSON.stringify({
+    dogs:[{id:"neo",name:"Neo"}], entries:[
+      {id:"z-first",dogId:"neo",type:"weight",date:"2026-11-27",weight:30,done:true,title:"",notes:""},
+      {id:"a-second",dogId:"neo",type:"weight",date:"2026-11-27",weight:31,done:true,title:"",notes:""},
+      {id:"older-later-save",dogId:"neo",type:"weight",date:"2026-11-26",weight:29,done:true,title:"",notes:""}
+    ]
+  })));
+  await page.goto("/starostlivost/zdravotny-kalendar");
+  const summary=page.getByRole("heading",{name:"História a hmotnosť",exact:true}).locator("..");
+  await expect(summary.getByText(/31 kg/)).toBeVisible();
+  await expect(summary.getByText(/30 kg/)).toHaveCount(0);
+  await page.reload();
+  await expect(summary.getByText(/31 kg/)).toBeVisible();
+});
+
 test("dog calculators recalculate, reject invalid inputs and fit small screens",async({page})=>{
   await page.goto("/starostlivost/kalkulacky");
   const tool=page.locator("[data-dog-calculators]");

@@ -1,0 +1,30 @@
+name: Admin global search diacritics regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lib/admin-global-search.ts"
+      - "tests/admin-global-search.test.mjs"
+      - "tests/admin-global-search-performance.test.mjs"
+      - "tests/admin-search-query-plans-v2.test.mjs"
+      - "scripts/benchmark-admin-search-v2.mjs"
+      - ".github/workflows/admin-global-search-fold-ci.yml"
+permissions:
+  contents: read
+concurrency:
+  group: admin-global-search-fold-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  sqlite-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - name: Verify literal search, Slovak and Czech diacritics, exact IDs, query plans and tombstones
+        run: node --experimental-strip-types --test tests/admin-global-search.test.mjs tests/admin-global-search-performance.test.mjs tests/admin-search-query-plans-v2.test.mjs

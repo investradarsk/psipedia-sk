@@ -10,6 +10,7 @@ import { StructuredData } from "@/components/structured-data";
 import { EventsPage as EventsListingPage } from "@/components/events-page";
 import { PortalHub } from "@/components/portal-hub";
 import { NewsHub } from "@/components/news-hub";
+import { NEWS_ARCHIVE_INDEX_OPTIONS, newsArchiveHref, newsArchiveReadOptions, newsArchiveSlice, parseNewsArchive } from "@/lib/news-archive";
 import { ReviewsHub, normalizeReviewsHubView } from "@/components/reviews-hub";
 import { getPublishedArticleSummaries } from "@/lib/article-store";
 import { listPublishedEshops } from "@/lib/eshop-ratings";
@@ -57,6 +58,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       description: NOVINKY_DESCRIPTION,
       path: "/novinky",
       searchParams: rawSearchParams,
+      ...NEWS_ARCHIVE_INDEX_OPTIONS,
     });
   }
   if (slug === "podujatia") {
@@ -84,11 +86,12 @@ export default async function PortalSectionPage({ params, searchParams }: Props)
    const rawSearchParams = await searchParams;
   const typeRedirect = slug === 'podujatia' ? eventTypeSelectionRedirect(rawSearchParams) : null;
   if (typeRedirect) redirect(typeRedirect);
+  const newsState = parseNewsArchive(rawSearchParams);
   const calendarMonth = resolveCalendarMonth(parseEventListing(rawSearchParams).day?.slice(0, 7) || eventMonthFilterFromParam(rawSearchParams.kalendar), eventMonthFilterFromParam(rawSearchParams.mesiac), bratislavaDateKey());
   const [section, allSections, articles, events, monthEvents] = await Promise.all([
     getManagedPortalSection(slug),
     listManagedPortalSections(),
-    slug === "podujatia" ? Promise.resolve([]) : retryTransientPublicRead(() => getPublishedArticleSummaries({ portalSection: slug as ArticlePortalSection, limit: 120 }), { stage: "section_articles" }),
+    slug === "podujatia" ? Promise.resolve([]) : retryTransientPublicRead(() => slug === "novinky" ? getPublishedArticleSummaries(newsArchiveReadOptions(newsState)) : getPublishedArticleSummaries({ portalSection: slug as ArticlePortalSection, limit: 120 }), { stage: "section_articles" }),
     slug === "podujatia" ? retryTransientPublicRead(() => getPublishedEventListing(parseEventListing(rawSearchParams)), { stage: "events_listing" }) : Promise.resolve(undefined),
     slug === "podujatia" ? settleOptionalRead("events_calendar", retryTransientPublicRead(() => getPublicEventCalendar(parseEventListing(rawSearchParams), calendarMonth, scalar(rawSearchParams.den) ?? ''), { stage: "events_calendar" }), null) : Promise.resolve(undefined),
   ]);
@@ -99,7 +102,7 @@ export default async function PortalSectionPage({ params, searchParams }: Props)
   if (slug === "podujatia" && events && parseEventListing(rawSearchParams).page > events.pages) {
     redirect(eventListingPageHref("/podujatia", rawSearchParams, events.pages));
   }
-  const eventSchema = slug !== "podujatia" || listingPolicy.kind === "query" ? null : buildCollectionPageJsonLd({
+  const eventSchema = slug !== "podujatia" || listingPolicy.kind === "query" || !eventList.length ? null : buildCollectionPageJsonLd({
     name: section.label,
     description: section.description,
     path: listingPolicy.canonicalPath,
@@ -109,7 +112,9 @@ export default async function PortalSectionPage({ params, searchParams }: Props)
     ],
     items: eventList.map((event) => ({ name: event.title, path: eventHref(event) })),
   });
-  if (slug === "novinky") return <NewsHub articles={articles} section={section} landingPath="/novinky" />;
+  const newsArchive = newsArchiveSlice(articles, newsState);
+  if (slug === "novinky" && newsState.page > 1 && !articles.length) redirect(newsArchiveHref("/novinky", 1, newsState.query));
+  if (slug === "novinky") return <NewsHub articles={newsArchive.articles} pagination={newsArchive} section={section} landingPath="/novinky" />;
   if (slug === "recenzie") {
     const database = publicReviewDatabase();
     const [profileReviews, eshops] = await Promise.all([
@@ -125,11 +130,11 @@ export default async function PortalSectionPage({ params, searchParams }: Props)
         console.error("Public e-shop review hub read failed", {
           error: error instanceof Error ? error.message : String(error),
         });
-        return [];
+        return null;
       }),
     ]);
-    return <ReviewsHub section={section} articles={articles} profileReviews={profileReviews} eshops={eshops} view={normalizeReviewsHubView(scalar(rawSearchParams.typ))} serviceCategory={scalar(rawSearchParams.kategoria)} serviceQuery={scalar(rawSearchParams.q)?.slice(0, 100)} serviceSort={scalar(rawSearchParams.zoradenie) === "count" ? "count" : scalar(rawSearchParams.zoradenie) === "name" ? "name" : "rating"} servicePage={Number(scalar(rawSearchParams.strana) ?? 1)} serviceOpen={Number(scalar(rawSearchParams.profil) ?? 0)} serviceReviewPage={Number(scalar(rawSearchParams.reviewsPage) ?? 1)} />;
+    return <ReviewsHub section={section} articles={articles} profileReviews={profileReviews} eshops={eshops ?? []} eshopLoadFailed={eshops === null} eshopQuery={scalar(rawSearchParams.q)?.slice(0, 120)} view={normalizeReviewsHubView(scalar(rawSearchParams.typ))} serviceCategory={scalar(rawSearchParams.kategoria)} serviceQuery={scalar(rawSearchParams.q)?.slice(0, 100)} serviceSort={scalar(rawSearchParams.zoradenie) === "count" ? "count" : scalar(rawSearchParams.zoradenie) === "name" ? "name" : "rating"} servicePage={Number(scalar(rawSearchParams.strana) ?? 1)} serviceOpen={Number(scalar(rawSearchParams.profil) ?? 0)} serviceReviewPage={Number(scalar(rawSearchParams.reviewsPage) ?? 1)} />;
   }
-  if (slug === "podujatia") return <EventsPage listing={events} filters={parseEventListing(rawSearchParams)} events={eventList} calendarEvents={monthEvents?.events ?? []} calendarSummaries={monthEvents?.summaries} initialCalendarUnavailable={monthEvents === null} initialCalendarMonth={calendarMonth} initialDay={scalar(rawSearchParams.den) ?? ""} section={section} schema={eventSchema} initialTime={eventTimeFilterFromParam(rawSearchParams.termin)} initialQuery={eventSearchQueryFromParam(rawSearchParams.q)} initialRegion={eventRegionFilterFromParam(rawSearchParams.region)} initialMonth={eventMonthFilterFromParam(rawSearchParams.mesiac)} />;
+  if (slug === "podujatia") return <EventsPage listing={events} filters={parseEventListing(rawSearchParams)} events={eventList} calendarEvents={monthEvents?.events ?? []} calendarSummaries={monthEvents?.summaries} initialCalendarUnavailable={monthEvents === null} initialCalendarMonth={calendarMonth} initialCalendarExplicit={Boolean(eventMonthFilterFromParam(rawSearchParams.kalendar))} initialDay={scalar(rawSearchParams.den) ?? ""} section={section} schema={eventSchema} initialTime={eventTimeFilterFromParam(rawSearchParams.termin)} initialQuery={eventSearchQueryFromParam(rawSearchParams.q)} initialRegion={eventRegionFilterFromParam(rawSearchParams.region)} initialMonth={eventMonthFilterFromParam(rawSearchParams.mesiac)} />;
   return <PortalHub section={section} allSections={allSections.filter((item) => item.visible)} articles={articles} events={events?.events} />;
 }

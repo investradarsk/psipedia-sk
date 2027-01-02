@@ -8,7 +8,7 @@ Verejné stránky [prehľad](https://dogwise.sk/sprievodca/) a [privolanie](http
 
 - [x] Skontrolovať main, otvorené PR, navigáciu, partner účty, admin a plánovač Workers.
 - [x] Pripraviť odborné podklady, oddeliť redakčné kritériá od výskumu a zaviesť bezpečnostné posúdenie.
-- [x] Pripraviť prvých 21 programov, postupné cviky, vyhľadávanie a samostatné adresy.
+- [x] Pripraviť 52 redakčných návrhov so 156 cvikmi, postupné cviky, vyhľadávanie a samostatné adresy.
 - [x] Dotazník, priority a plán na 7, 14 či 30 dní vrátane ľahkých dní.
 - [x] Denník, časovač, kalendár, lokálne uloženie, tlač a pripomienky.
 - [x] D1, dobrovoľný prenos medzi zariadeniami, konflikt verzií a vymazanie.
@@ -18,7 +18,7 @@ Verejné stránky [prehľad](https://dogwise.sk/sprievodca/) a [privolanie](http
 - [ ] Prejsť cestu od bannera po plán na 320, 390 a 1440 px, obnovu a lokálne použitie.
 - [ ] Overiť skutočné prihlásenie v izolovanom prostredí a vizuály z presnej revízie PR.
 - [ ] Redakcia zabezpečí odbornú kontrolu každej verzie vrátane médií a zdrojov.
-- [ ] Po prvých skúsenostiach rozšíriť katalóg na 50+ programov a stovky cvikov podľa potrieb majiteľov.
+- [x] Rozšíriť redakčný katalóg na 52 programov; 31 nových návrhov vyžaduje rovnaký proces odbornej kontroly.
 - [ ] Po súhlase vlastníka nasadiť migráciu, skontrolovať väzby D1, nasadiť aplikáciu a preveriť produkciu.
 
 ## Použitie v redakcii
@@ -26,7 +26,7 @@ Verejné stránky [prehľad](https://dogwise.sk/sprievodca/) a [privolanie](http
 1. Na /admin/nastavenia/trener otvor náhľad konceptov. Je oddelený od miestnych údajov verejného trénera a neponúka prenos na účet.
 2. Vyber redakčný základ alebo prázdny program. Vlož vlastné médiá z /images/, over ich licenciu a obsah, skontroluj HTTPS zdroje, cieľ, poradie, vek, rušenie, riziká, trvanie a minimálne tri úrovne. Ulož verziu.
 3. Nechaj presnú verziu skontrolovať kvalifikovanou osobou. Do internej evidencie vlož meno, kvalifikáciu, dátum a odkaz na doklad posúdenia. Systém vyžaduje záznam, nedokáže posúdiť jeho pravosť. Overenie, schválenie a zverejnenie sú samostatné kroky správcu. Zmenený obsah sa vždy vracia do konceptu. Posledná publikovaná verzia ostáva dostupná až do stiahnutia alebo nahradenia. Obnovenie cez históriu vytvorí nový koncept.
-4. Redakčná fronta pripravuje najviac jeden návrh denne zo štyroch typov obmeny úvodného cviku. Pri 21 programoch je to najviac 84 kombinácií. Po vyčerpaní variantov ďalšie nevytvára. Redaktor vyberá kompatibilné cvičenie, dopracuje kroky a zdroje, zvolí poradie a prejde celou kontrolou. Žiadny automat nemá právo publikovať. Fronta sa spúšťa v existujúcom hodinovom cykle len s TRAINER_EDITORIAL_ENABLED=true. V náhľade ju nezapínaj.
+4. Redakčná fronta pripravuje najviac jeden návrh denne zo štyroch typov obmeny úvodného cviku. Pri 52 programoch je to najviac 208 kombinácií. Po vyčerpaní variantov ďalšie nevytvára. Redaktor vyberá kompatibilné cvičenie, dopracuje kroky a zdroje, zvolí poradie a prejde celou kontrolou. Žiadny automat nemá právo publikovať. Fronta sa spúšťa v existujúcom hodinovom cykle len s TRAINER_EDITORIAL_ENABLED=true. V náhľade ju nezapínaj.
 5. Cvičenia sa načítajú pri otvorení stránky. Podľa identifikátora cieľa sa použije schválená postupnosť. Ak sa názov cviku na zapamätanej úrovni zmenil, začína sa od základov. Zachovaj rovnaký význam existujúcich identifikátorov. Aplikácia nepoužíva platené API.
 
 ## Zdroje a hranice

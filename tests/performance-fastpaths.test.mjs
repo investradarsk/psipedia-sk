@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { stripTypeScriptTypes } from "node:module";
+import { DatabaseSync } from "node:sqlite";
 
 // Guard performance fast paths that must remain safe across future refactors.
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
@@ -254,20 +256,46 @@ test("PhotoSwipe lightbox and lower homepage calculator are not part of initial 
 });
 
 
-test("article image projection caches completed schema metadata only", () => {
+test("article image projection caches completed schema metadata only", async () => {
   const articles = readFileSync(new URL("../lib/article-store.ts", import.meta.url), "utf8");
   const start = articles.indexOf("const articleImageProjectionCache");
   const end = articles.indexOf("export async function getPublishedArticleSummaries", start);
   assert.ok(start >= 0 && end > start);
   const projection = articles.slice(start, end);
-  assert.match(projection, /new WeakMap<D1Database, string>\(\)/);
+  assert.match(projection, /new WeakMap<D1Database, \{ imageColumns: string; altColumn: string \}>\(\)/);
   assert.doesNotMatch(projection, /articleImageProjectionLoads|Promise<string>>/);
   assert.match(projection, /await database\.prepare\("PRAGMA table_info\('managed_articles'\)"\)\.all/);
-  assert.match(projection, /articleImageProjectionCache\.set\(database, projection\)/);
+  assert.match(projection, /articleImageProjectionCache\.set\(database, \{ imageColumns: projection, altColumn \}\)/);
   assert.match(projection, /return projection/);
   assert.match(projection, /DEFAULT_IMAGE_PROJECTION/);
   assert.match(projection, /thumbnail_display_json/);
   assert.match(projection, /detail_display_json/);
-  // A failed/missing legacy projection must retain the existing fallbacks.
   assert.match(projection, /catch \{[\s\S]*old fixture or a staged production rollout/);
+
+  // Execute the actual isolated projection against old and new SQLite schemas.
+  // This asserts the cache stores resolved schema metadata and never caches
+  // a transient failed query, rather than relying solely on source syntax.
+  const js = stripTypeScriptTypes(projection + "\nexport { articleImageProjection };", { mode: "transform" });
+  const { articleImageProjection } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+  for (const withAlt of [false, true]) {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec("CREATE TABLE managed_articles (id INTEGER, image_display TEXT, image_focus_x REAL, image_focus_y REAL, thumbnail_display_json TEXT, detail_display_json TEXT" + (withAlt ? ", image_alt TEXT" : "") + ")");
+      db.exec("INSERT INTO managed_articles VALUES (1,'auto',50,50,NULL,NULL" + (withAlt ? ",'Veterinár pri vyšetrení psa'" : "") + ")");
+      let reads = 0;
+      let failOnce = true;
+      const adapter = { prepare(sql) {
+        reads++;
+        if (failOnce) { failOnce = false; throw new Error("transient test outage"); }
+        return { async all() { return { results: db.prepare(sql).all() }; } };
+      }};
+      const transient = await articleImageProjection(adapter);
+      assert.equal(db.prepare("SELECT " + transient + " FROM managed_articles").get().image_alt, null);
+      const summary = await articleImageProjection(adapter);
+      assert.equal(db.prepare("SELECT " + summary + " FROM managed_articles").get().image_alt, withAlt ? "Veterinár pri vyšetrení psa" : null);
+      const detail = await articleImageProjection(adapter, false);
+      assert.equal(Object.keys(db.prepare("SELECT " + detail + " FROM managed_articles").get()).includes("image_alt"), false);
+      assert.equal(reads, 2, "one failed probe, one successful probe shared across summary/detail");
+    } finally { db.close(); }
+  }
 });

@@ -1,3 +1,4 @@
+import { AUDITED_BREED_ARTICLE_IDENTITIES, effectiveBreedArticleCtes } from "./audited-breed-article-relations.ts";
 import { registerCommittedProfileSave } from "./admin-profile-save.ts";
 import { BREED_CONTROLLED_FIELDS, emptyBreedControlledValues, validateBreedControlledValue, sameBreedControlledValue } from "./breed-workcopy-controlled.mjs";
 import { assertProfilePublicationIdentity, assertBulkPublicationIdentities, publicationV3Enabled, bulkPublicationGuardStatement } from "./publication-readiness-v3.ts";
@@ -1136,9 +1137,16 @@ export async function getBreedDetailRelations(
       similarBreeds: [],
     };
   const now = new Date().toISOString();
+  const hasReviewedArticle = AUDITED_BREED_ARTICLE_IDENTITIES.some(([, slug]) => slug === breed.slug);
   const articleQuery = database
     .prepare(
-      `SELECT DISTINCT a.id,a.slug,a.title,a.excerpt,a.portal_section,a.image_url,a.accent
+      hasReviewedArticle ? `WITH ${effectiveBreedArticleCtes}
+    SELECT DISTINCT a.id,a.slug,a.title,a.excerpt,a.portal_section,a.image_url,a.accent
+    FROM effective_breed_article_links r
+    JOIN managed_articles a ON a.id=r.article_id
+    WHERE r.breed_id=? AND ${publicArticleRelationTargetSql("a")}
+    ORDER BY a.published_at DESC,a.id DESC
+    LIMIT 5` : `SELECT DISTINCT a.id,a.slug,a.title,a.excerpt,a.portal_section,a.image_url,a.accent
     FROM breed_article_relations r
     JOIN managed_articles a ON a.id=r.article_id
     WHERE r.breed_id=? AND ${publicArticleRelationTargetSql("a")}

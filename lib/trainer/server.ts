@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { catalog } from "./editorial";
+import { catalog, hasPublished } from "./editorial";
 export function database() {
   return (env as unknown as { DB: D1Database }).DB;
 }
@@ -9,6 +9,13 @@ export async function published(slug?: string) {
   } catch {
     console.error("trainer_catalog_unavailable");
     return [];
+  }
+}
+export async function trainerAvailable() {
+  try {
+    return await hasPublished(database());
+  } catch {
+    return false;
   }
 }
 export function json(data: unknown, status = 200) {

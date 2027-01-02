@@ -16,6 +16,20 @@ export type ServiceReviewCatalogRow = {
 export const SERVICE_REVIEW_PAGE_SIZE = 24;
 export type ServiceReviewSort = "rating" | "count" | "name";
 
+function normalizeServiceReviewQuery(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** SQLite lower() is ASCII-only; fold both cases of common Slovak letters. */
+function serviceReviewSearchSql(field: "p.name" | "p.city" | "p.district") {
+  let sql = `lower(COALESCE(${field}, ''))`;
+  for (const letter of "ÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽ") {
+    const target = normalizeServiceReviewQuery(letter);
+    sql = `replace(replace(${sql}, '${letter}', '${target}'), '${letter.toLowerCase()}', '${target}')`;
+  }
+  return sql;
+}
+
 export async function listServiceReviewCatalog(
   db: ProfileReviewReadDatabase,
   category: string,
@@ -23,12 +37,15 @@ export async function listServiceReviewCatalog(
   sort: ServiceReviewSort,
   page: number,
 ) {
-  const term = query.trim().slice(0, 100).replace(/[!%_]/g, "!$&");
+  const term = normalizeServiceReviewQuery(query.trim().slice(0, 100));
+  const fields = ["p.name", "p.city", "p.district"] as const;
+  const search = term
+    ? " AND (" + fields.map((field) => `instr(${serviceReviewSearchSql(field)}, ?) > 0`).join(" OR ") + ")"
+    : "";
   const where = `p.status='published' AND p.archived_at IS NULL AND
-    ${directoryCategoryMembershipSql("p")} AND
-    (p.name LIKE ? ESCAPE '!' OR p.city LIKE ? ESCAPE '!' OR p.district LIKE ? ESCAPE '!')`;
-  const pattern = `%${term}%`;
-  const bindings = [category, category, pattern, pattern, pattern];
+    ${directoryCategoryMembershipSql("p")}${search}`;
+  // instr treats user-entered percent/underscore/exclamation marks literally.
+  const bindings = [category, category, ...(term ? fields.map(() => term) : [])];
   const total = Number((await db.prepare(
     `SELECT COUNT(*) AS total FROM directory_profiles p WHERE ${where}`,
   ).bind(...bindings).first<{ total: number }>())?.total ?? 0);

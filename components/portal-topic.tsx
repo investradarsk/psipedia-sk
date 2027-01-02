@@ -104,11 +104,13 @@ export async function PortalTopic({
   subpage,
   articles,
   pagination,
+  listingSchemaPath,
 }: {
   section: PortalSection;
   subpage: PortalSubpage;
   articles: Article[];
   pagination?: { page: number; hasNext: boolean };
+  listingSchemaPath?: string | null;
 }) {
   const newsCategory = section.slug === "novinky" ? getNewsCategory(subpage.slug) : null;
   const isCare = section.slug === "starostlivost";
@@ -118,7 +120,7 @@ export async function PortalTopic({
   const isStructuredTopic = isCare || isActivities || isPuppies;
   const showSectionTabs = isStructuredTopic || isReviews;
   if (isStructuredTopic)
-    return <EditorialSectionTopic section={section} subpage={subpage} articles={articles} pagination={pagination} />;
+    return <EditorialSectionTopic section={section} subpage={subpage} articles={articles} pagination={pagination} listingSchemaPath={listingSchemaPath} />;
   const reviewHeroVisual = isReviews ? await getSectionHeroVisual(`reviews.${subpage.slug}`) : null;
   const hasReviewGuide = isReviews && portalSubpageHasEditorialValue(subpage);
   const legacyCareArea = (article: Article) =>

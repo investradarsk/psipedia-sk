@@ -244,6 +244,28 @@ test("veterinary Health variant exposes only populated existing veterinary field
   });
 });
 
+test("public emergency detail uses the explicit catalog choice and qualifies conflicting legacy facts", () => {
+  const cases = [
+    { choice: "yes", historical: "Nie", value: "Áno", reference: "Nie" },
+    { choice: "no", historical: "Áno", value: "Nie", reference: "Áno" },
+    { choice: null, historical: "Áno", value: "Neznáme (bez explicitnej voľby V3)", reference: "Áno" },
+    { choice: "unavailable", historical: "Áno", value: "Údaj filtra nie je dostupný", reference: "Áno" },
+    { choice: "yes", historical: "Áno", value: "Áno", reference: undefined },
+    { choice: "yes", historical: "Pohotovosť po telefonickom dohovore do polnoci", value: "Áno", reference: "Pohotovosť po telefonickom dohovore do polnoci" },
+    { choice: "yes", historical: undefined, value: "Áno", reference: undefined },
+    { choice: "no", historical: undefined, value: "Nie", reference: undefined },
+  ];
+  for (const {choice, historical, value, reference} of cases) {
+    const source = historical === undefined ? {} : { Pohotovosť: historical };
+    const detail = getDirectoryDetailPresentation(profile({
+      category: "veterinari", importData: source,
+    }), choice);
+    assert.equal(detail.health.facts.find(fact => fact.label === "Pohotovosť").value, value);
+    assert.equal(detail.health.facts.find(fact => fact.label === "Starší údaj o pohotovosti (overte telefonicky)")?.value, reference);
+    assert.deepEqual(source, historical === undefined ? {} : { Pohotovosť: historical });
+  }
+});
+
 test("veterinary Health variant is omitted when no useful health data exists", () => {
   const presentation = getDirectoryDetailPresentation(
     profile({
@@ -813,4 +835,18 @@ test("visible legacy public fact fields are directly editable in their own categ
   );
   assert.ok(!vetFields.includes("Kontakt interný"));
   assert.ok(!vetFields.includes("Telefón"), "contacts are edited in their dedicated tab");
+});
+
+
+test("directory presentation keeps actual locality and postal code without a fabricated road",()=>{
+ const sourceProfile=profile({category:"kynologicke-kluby",address:"Unnamed Road, 953 01 Zlaté Moravce",city:"Žitavany",district:"Zlaté Moravce",region:"Nitriansky kraj"});
+ const presentation=getDirectoryDetailPresentation(sourceProfile);
+ assert.equal(presentation.address,"953 01 Zlaté Moravce");
+ assert.equal(presentation.city,"Žitavany");
+ assert.equal(sourceProfile.address,"Unnamed Road, 953 01 Zlaté Moravce");
+ const schema=buildDirectoryProfileJsonLd({profile:sourceProfile,presentation,canonical:"https://psipedia.sk/adresar/kynologicke-kluby/testovacia-sluzba",relatedBreeds:[]});
+ const entity=schema["@graph"].find(item=>item["@type"]==="Organization");
+ assert.equal(entity.address.streetAddress,undefined);
+ assert.equal(entity.address.postalCode,"953 01");
+ assert.doesNotMatch(JSON.stringify(schema),/Unnamed Road/);
 });

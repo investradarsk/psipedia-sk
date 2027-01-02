@@ -283,7 +283,19 @@ function TestMapRenderer({
   }, [onStatusChange]);
 
   useEffect(() => {
-    if (!command || command.type !== "cluster") return;
+    if (!command) return;
+    if (command.type === "fit") {
+      onViewportChange({
+        center: {
+          lat: (command.bounds.north + command.bounds.south) / 2,
+          lng: (command.bounds.east + command.bounds.west) / 2,
+        },
+        bbox: command.bounds,
+        zoom: command.maxZoom ?? MAP_DEFAULT_ZOOM,
+      });
+      return;
+    }
+    if (command.type !== "cluster") return;
     const syntheticCluster = {
       id: command.id,
       latitude: command.latitude,

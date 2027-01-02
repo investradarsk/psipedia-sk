@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { publicEventAddressHasCity, publicEventLocationLines, publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
+import { publicAddressValue, publicStreetAddressParts, publicEventAddressHasCity, publicEventLocationLines, publicHelpAddressLabel, publicLocationLabel, publicLocationValue } from "../lib/public-location.ts";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -146,4 +146,18 @@ test("event detail and exact map summary distinguish a postal-coded city from a 
   const map = read("lib/map-query.ts");
   assert.match(map, /const repeatEventCity = exact && candidate\.entityType === "event"\s*&& publicEventAddressHasCity\(candidate\.address, candidate\.city\)/);
   assert.match(map, /const city = repeatEventCity \|\| repeatServiceCity \? "" : candidate\.city/);
+});
+
+
+test("unnamed geocoder placeholders are removed without inventing a street",()=>{
+  assert.equal(publicAddressValue("Unnamed Road, 953 01 Zlaté Moravce"), "953 01 Zlaté Moravce");
+  assert.equal(publicAddressValue(" UNNAMED STREET "), "");
+  assert.equal(publicAddressValue("Nepomenovaná cesta, Žitavany"), "Žitavany");
+  assert.equal(publicAddressValue("Hlavná 14, 953 01 Zlaté Moravce"), "Hlavná 14, 953 01 Zlaté Moravce");
+  assert.equal(publicAddressValue("Unnamed Road Kennel, Žitavany"), "Unnamed Road Kennel, Žitavany");
+  assert.equal(publicAddressValue("Hlavná 14 (GPS: 48.1, 18.2)"), "Hlavná 14 (GPS: 48.1, 18.2)");
+  assert.deepEqual(publicStreetAddressParts("Unnamed Road, 953 01 Zlaté Moravce"), {streetAddress:undefined,postalCode:"953 01"});
+  assert.deepEqual(publicStreetAddressParts("Hlavná 14, 953 01 Zlaté Moravce"), {streetAddress:"Hlavná 14, 953 01 Zlaté Moravce",postalCode:undefined});
+  assert.deepEqual(publicEventLocationLines({address:"Unnamed Road, 953 01 Zlaté Moravce",city:"Zlaté Moravce",region:"Nitriansky kraj"}),["953 01 Zlaté Moravce","Nitriansky kraj"]);
+  assert.equal(publicHelpAddressLabel("Unnamed Road","Žitavany","Nitriansky kraj"),"Žitavany · Nitriansky kraj");
 });

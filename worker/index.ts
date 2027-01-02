@@ -13,7 +13,7 @@ import { runFacebookImagePublishSweep } from "../lib/facebook-image-publisher.ts
 import { runNotionFacebookImagesSync } from "../lib/notion-facebook-images-sync.ts";
 import { externalAgentEnabled, sweepExternalGemini } from "../lib/gemini-external-agent.ts";
 import { requireGeminiRunning } from "../lib/gemini-global-control.ts";
-import { breedProfileHref, canonicalBreedRedirect } from "../lib/breed-canonical";
+import { breedGroupNumberFromSlug, breedProfileHref, canonicalBreedRedirect } from "../lib/breed-canonical";
 import { runDirectoryInquiryReminderSweep } from "../lib/directory-inquiry-notifications";
 import { runDirectoryExactGeoBacklog } from "../lib/directory-exact-geo-auto";
 import { runAdminPushSweep } from "../lib/admin-push";
@@ -346,7 +346,7 @@ const worker = {
     }
 
     const breedMatch = url.pathname.match(/^\/plemena\/([a-z0-9-]+)(\/fci-standard)?\/?$/);
-    if (breedMatch && env.DB) {
+    if (breedMatch && env.DB && (breedMatch[2] || !breedGroupNumberFromSlug(breedMatch[1]))) {
       const target = await retryTransientPublicRead(() => cachedCanonicalBreedRedirect(env.DB, breedMatch[1],
         (env as unknown as {BREED_SQL_V2_READ_MODE?:string}).BREED_SQL_V2_READ_MODE==="sql"));
       if (target) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { drafts } from "../lib/trainer/catalog.ts";
-import { change, catalog, daily, saveVersion } from "../lib/trainer/editorial.ts";
+import { change, catalog, daily, saveVersion, hasPublished } from "../lib/trainer/editorial.ts";
 import {
   initial,
   pack,
@@ -54,7 +54,7 @@ function log(d, n, values = {}) {
   });
 }
 test("Each proposed program has independent steps, success conditions, media and sources", () => {
-  assert.equal(new Set(drafts.map((p) => p.slug)).size, 21);
+  assert.equal(new Set(drafts.map((p) => p.slug)).size, 52);
   const checks = new Set();
   for (const p of drafts) {
     program.parse(p);
@@ -63,7 +63,8 @@ test("Each proposed program has independent steps, success conditions, media and
       checks.add(l.success);
     }
   }
-  assert.equal(checks.size, 63);
+  assert.equal(checks.size, 156);
+  assert.equal(new Set(drafts.map((p) => p.rank)).size, drafts.length);
   assert.match(recall.stop, /šnúr/i);
   assert.match(drafts.find((p) => p.slug === "samota").stop, /panike/);
   assert.match(drafts.find((p) => p.slug === "cistotnost").stop, /vodu/);
@@ -87,6 +88,15 @@ test("Slovak problems rank appropriate programs and block high-risk advice", () 
     assert.ok(warning(q));
     assert.deepEqual(findPrograms(drafts, q), []);
   }
+});
+test("Expanded catalogue retains age gates and finds distinct working-dog goals", () => {
+  assert.equal(findPrograms(drafts, "pamäťový aport")[0].slug, "pamatovy-aport");
+  assert.equal(findPrograms(drafts, "brada chin rest")[0].slug, "brada");
+  const d = neo();
+  d.profile.months = 3;
+  d.profile.goals = ["stop-signal", "dotyk", "pistalka", "smery"];
+  assert.deepEqual(ready(d.profile, drafts).map((p) => p.slug), ["dotyk"]);
+  assert.deepEqual(findPrograms(drafts, "pes sa bojí náhubku"), []);
 });
 test("Calendar and short sessions respect age and limits", () => {
   assert.equal(today(new Date("2026-12-31T23:01Z")), "2027-01-01");
@@ -175,7 +185,8 @@ test("D1 publication gate prevents skips, stale writes and editing reviewed copy
   const save = (revision, action, content = recall, evidence = "") =>
     saveVersion(db, change.parse({ revision, action, content, evidence }), "test");
   assert.equal((await catalog(db)).length, 0);
-  assert.equal((await catalog(db, true)).length, 21);
+  assert.equal((await catalog(db, true)).length, 52);
+  assert.equal(await hasPublished(db), false);
   assert(!(await save(0, "published")));
   assert(await save(0, "draft"));
   assert(!(await save(0, "draft")));
@@ -185,10 +196,12 @@ test("D1 publication gate prevents skips, stale writes and editing reviewed copy
   assert(await save(2, "approved"));
   assert.equal((await catalog(db)).length, 0);
   assert(await save(3, "published"));
+  assert.equal(await hasPublished(db), true);
   assert.equal((await catalog(db, false, recall.slug))[0].content.title, recall.title);
   assert(await save(4, "draft", { ...recall, title: "Edited" }));
   assert.equal((await catalog(db))[0].content.title, recall.title);
   assert(await save(5, "withdrawn"));
+  assert.equal(await hasPublished(db), false);
   assert.equal((await catalog(db)).length, 0);
   sql.close();
 });
