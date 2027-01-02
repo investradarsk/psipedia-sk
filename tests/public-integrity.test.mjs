@@ -146,3 +146,17 @@ test("consolidated sleep guide resolves to the richer canonical guide", async ()
   assert.equal(legacyArticleRedirectPath("kolko-hodin-denne-spi-pes-stena-dospely-pes-aj-senior-maju-rozdielne-potreby"), "/starostlivost/kolko-hodin-denne-potrebuje-pes-spat");
   assert.equal(legacyArticleRedirectPath("kolko-hodin-denne-potrebuje-pes-spat"), null);
 });
+
+
+test("consolidated canicross guide keeps historic shares and the featured sport link", async () => {
+  const { legacyArticleRedirectPath } = await importTs("lib/legacy-public-redirects.ts");
+  const oldSlug = "canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne";
+  const canonicalSlug = "canicross-so-psom-ako-zacat";
+  assert.equal(legacyArticleRedirectPath(oldSlug), "/aktivity/" + canonicalSlug);
+  assert.equal(legacyArticleRedirectPath(canonicalSlug), null, "no redirect loop");
+  const route=await fs.readFile(new URL("../app/[section]/[slug]/page.tsx",import.meta.url),"utf8");
+  assert.match(route,/if \(legacyRedirect\) permanentRedirect\(legacyRedirect\)/);
+  const portal=await fs.readFile(new URL("../lib/portal.ts",import.meta.url),"utf8");
+  assert.match(portal, /featuredArticleSlugs: \["canicross-so-psom-ako-zacat",/);
+  assert.ok(!portal.includes(oldSlug), "featured links must not point at the retired source");
+});

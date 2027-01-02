@@ -1,4 +1,8 @@
 export const legacyArticleSlugRedirects = {
+  "canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne": {
+    section: "aktivity",
+    slug: "canicross-so-psom-ako-zacat",
+  },
   "kolko-hodin-denne-spi-pes-stena-dospely-pes-aj-senior-maju-rozdielne-potreby": {
     section: "starostlivost",
     slug: "kolko-hodin-denne-potrebuje-pes-spat",

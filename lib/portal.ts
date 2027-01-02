@@ -353,7 +353,7 @@ export const portalSections: PortalSection[] = [
         warningSigns: ["neochota pokračovať, krívanie alebo zmena pohybu", "prehriatie, neprimerané zadýchanie alebo pomalé zotavenie", "strach, frustrácia alebo strata radosti z aktivity"],
         expertAdvice: "Pri šteniatku, seniorovi, psovi s nadváhou alebo zdravotným obmedzením konzultuj typ a intenzitu záťaže s veterinárom alebo fyzioterapeutom.",
         serviceLinks: [{ label: "Tréneri a psie školy", href: "/adresar/treneri" }, { label: "Kynologické kluby", href: "/adresar/kynologicke-kluby" }],
-        featuredArticleSlugs: ["canicross-so-psom-ako-zacat-aku-vybavu-potrebujete-a-ako-trenovat-bezpecne", "bikejoring-so-psom-kompletny-sprievodca-od-prveho-treningu-az-po-preteky-na-slovensku", "aport-od-hry-k-spolahlivemu-odovzdaniu"],
+        featuredArticleSlugs: ["canicross-so-psom-ako-zacat", "bikejoring-so-psom-kompletny-sprievodca-od-prveho-treningu-az-po-preteky-na-slovensku", "aport-od-hry-k-spolahlivemu-odovzdaniu"],
         seoTitle: "Psie športy – výber, tréning a bezpečný začiatok",
         metaDescription: "Vyber psí šport podľa kondície a povahy psa. Praktické návody pre canicross, bikejoring, nosework, aportovanie a ďalšie disciplíny.",
       },

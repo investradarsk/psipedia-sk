@@ -292,6 +292,27 @@ const articleFixtures = [
     "showUpdated": false,
     "noindex": true
   },
+  {
+    // Exact canonical URL, deterministic local-only content (not a production copy).
+    slug: "canicross-so-psom-ako-zacat",
+    title: "E2E canicross – kanonický článok",
+    excerpt: "Lokálny cieľ trvalého presmerovania historického odkazu.",
+    category: "Výcvik",
+    portalSection: "aktivity",
+    portalSubpage: "psie-sporty",
+    status: "published",
+    accent: "forest",
+    author: "E2E Psipedia",
+    intro: "Izolovaný testovací článok pre overenie funkčného presmerovania.",
+    takeaway: "",
+    blocks: [{ id: "canicross-target-test", type: "text", content: "Kanonický obsah je dostupný po presmerovaní." }],
+    sections: [],
+    sources: [],
+    readingMinutes: 2,
+    publishedAt: "2026-01-15T12:00:00.000Z",
+    showUpdated: false,
+    noindex: true,
+  },
   ...sidebarFixtures,
 ];
 
