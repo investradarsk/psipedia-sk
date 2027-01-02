@@ -10,7 +10,7 @@ export function readStudioTemplates():StudioTemplate[]{
 function validSettings(value:unknown):value is GraphicSettings{
   if(!value||typeof value!=="object")return false;
   const s=value as GraphicSettings;
-  return ["gradient","panel","editorial","clean","split"].includes(s.template)&&["portrait","square","story","landscape"].includes(s.format)&&typeof s.title==="string"&&Array.isArray(s.extraTexts)&&Array.isArray(s.layerOrder);
+  return ["gradient","panel","editorial","clean","split","community"].includes(s.template)&&["portrait","square","story","landscape"].includes(s.format)&&typeof s.title==="string"&&Array.isArray(s.extraTexts)&&Array.isArray(s.layerOrder);
 }
 export function writeStudioTemplates(items:StudioTemplate[]){
   localStorage.setItem(TEMPLATE_KEY,JSON.stringify(items.slice(0,40)));

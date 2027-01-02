@@ -8,10 +8,11 @@
 import {forwardRef, useEffect, useImperativeHandle, useRef} from "react";
 import Konva from "konva";
 import { photoOverlayPaint } from "./facebook-photo-overlay";
+import { COMMUNITY_CREAM, COMMUNITY_RED, communityOverlayPaint } from "./facebook-community-template";
 
-export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "split";
+export type GraphicTemplate = "gradient" | "panel" | "editorial" | "clean" | "split" | "community";
 export type GraphicFormat = "portrait" | "square" | "story" | "landscape";
-export type GraphicLogo = "pill" | "wordmark" | "mark";
+export type GraphicLogo = "pill" | "wordmark" | "mark" | "text";
 export type ExtraTextId = `text:${string}`;
 export type TextAppearance = {
   spacing: number; lineHeight: number; decoration: ""|"underline"|"line-through";
@@ -131,13 +132,21 @@ function logoGroup(settings: GraphicSettings, h: number) {
   const scale = settings.logoScale / 100;
   const iconSize = 64;
   const full = settings.logoStyle !== "mark";
-  const baseWidth = full ? 365 : 72;
-  const baseHeight = 82;
+  const baseWidth = settings.logoStyle === "text" ? 270 : full ? 365 : 72;
+  const baseHeight = settings.logoStyle === "text" ? 45 : 82;
   const group = new Konva.Group({
     x:24 + (W-48-baseWidth*scale)*settings.logoX/100,
     y:24 + (h-48-baseHeight*scale)*settings.logoY/100,
     scaleX:scale,scaleY:scale,opacity:settings.logoOpacity/100,draggable:!settings.logoLocked,name:"logo",
   });
+  if (settings.logoStyle === "text") {
+    group.add(new Konva.Text({
+      text:"psipedia.sk",width:baseWidth,height:baseHeight,align:"center",
+      verticalAlign:"middle",fontFamily:"Arial",fontSize:38,fontStyle:"bold",
+      fill:COMMUNITY_CREAM,
+    }));
+    return {group,baseWidth,baseHeight};
+  }
   if (settings.logoStyle === "pill") group.add(new Konva.Rect({
     width:baseWidth,height:baseHeight,cornerRadius:24,fill:"rgba(255,249,235,0.97)",
   }));
@@ -175,11 +184,13 @@ function addTextBackground(group:Konva.Group,a:TextAppearance,width:number,heigh
     fill:a.backgroundColor,opacity:a.backgroundOpacity/100,listening:false}));
 }
 function titleGroup(settings: GraphicSettings, h: number) {
-  const fontSize = clamp(settings.fontSize,16,180);
+  let fontSize = clamp(settings.fontSize,16,180);
   const maxWidth = clamp(settings.headlineWidth??W-148,120,1040);
   const a:TextAppearance={...DEFAULT_TEXT_APPEARANCE,background:"template",spacing:-0.9,
     lineHeight:settings.lineHeight,decoration:settings.headlineDecoration,...settings.headlineAppearance};
+  const community = settings.template === "community";
   let title = settings.title.trim();
+  if (community) title = title.toLocaleUpperCase("sk");
   const needle = settings.emphasis.trim();
   const ix = needle ? title.toLocaleLowerCase("sk").indexOf(needle.toLocaleLowerCase("sk")) : -1;
   const accent = ix>=0 ? title.slice(ix, ix+needle.length).trim() : "";
@@ -187,8 +198,14 @@ function titleGroup(settings: GraphicSettings, h: number) {
   const headline = new Konva.Text({
     x:0,y:0,width:maxWidth,text:title || (accent ? "" : "Nový príspevok"),
     fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize,...textEffects(a),align:settings.textAlign,
-    opacity:a.opacity/100,wrap:"word",fill:settings.textColor||(settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM),
+    opacity:a.opacity/100,wrap:"word",fill:settings.textColor||(community?COMMUNITY_CREAM:settings.template==="editorial"||settings.template==="clean"?GREEN:CREAM),
   });
+  if (community) {
+    while (headline.height() > h * 0.33 && fontSize > 16) {
+      fontSize -= 1;
+      headline.fontSize(fontSize);
+    }
+  }
   // Accent has its own line, so the highlighted words are never cut midway.
   const accentText = accent ? new Konva.Text({
     text:accent,fontFamily:settings.fontFamily,fontStyle:settings.fontStyle,fontSize:fontSize*.72,fill:"#ffffff",
@@ -223,6 +240,13 @@ function titleGroup(settings: GraphicSettings, h: number) {
   if (a.background==="template" && settings.template==="gradient" && !accent) group.add(new Konva.Rect({
     y:totalH+17,x:0,width:170,height:8,cornerRadius:4,fill:RED,
   }));
+  if (community) {
+    const lineWidth = Math.min(380, maxWidth * 0.46);
+    group.add(new Konva.Rect({
+      x:(maxWidth-lineWidth)/2,y:totalH+19,width:lineWidth,height:10,
+      cornerRadius:5,fill:COMMUNITY_RED,listening:false,
+    }));
+  }
   return {group, maxWidth, totalH};
 }
 
@@ -288,6 +312,11 @@ export const FacebookKonvaCanvas = forwardRef<GraphicCanvasHandle, Props>(functi
         width: W,
         listening: false,
         ...photoOverlayPaint(h, settings.overlay, settings.overlayColor, settings.overlayStart),
+      }));
+    } else if (settings.template==="community") {
+      designLayer.add(new Konva.Rect({
+        width:W,listening:false,
+        ...communityOverlayPaint(h, settings.overlay, settings.overlayColor),
       }));
     } else if (settings.template==="split") {
       designLayer.add(new Konva.Rect({x:0,y:h*.67,width:W,height:h*.33,fill:GREEN,listening:false}));
