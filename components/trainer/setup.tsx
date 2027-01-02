@@ -38,7 +38,7 @@ export function Setup({
   const select = (key: keyof Profile, title: string, values: string[]) => (
     <label>
       {title}
-      <select value={String(p[key])} onChange={(e) => change({ [key]: e.target.value })}>
+      <select aria-label={title} value={String(p[key])} onChange={(e) => change({ [key]: e.target.value })}>
         {values.map((v) => (
           <option key={v}>{v}</option>
         ))}
@@ -155,7 +155,7 @@ export function Setup({
                   </label>
                   <label>
                     Kategória tréningu
-                    <select value={category} onChange={(e) => filterCategory(e.target.value)}>
+                    <select aria-label="Kategória tréningu" value={category} onChange={(e) => filterCategory(e.target.value)}>
                       {["Všetky", ...new Set(items.map((item) => item.category))].map((name) => <option key={name}>{name}</option>)}
                     </select>
                   </label>
@@ -192,6 +192,7 @@ export function Setup({
                   <label key={a.slug}>
                     {a.question}
                     <select
+                      aria-label={a.question}
                       value={p.baseline[a.slug] ?? "ešte nie"}
                       onChange={(e) =>
                         change({
@@ -240,6 +241,7 @@ export function Setup({
               <label>
                 Počet dní
                 <select
+                  aria-label="Počet dní"
                   value={p.days}
                   onChange={(e) => change({ days: Number(e.target.value) as Profile["days"] })}
                 >

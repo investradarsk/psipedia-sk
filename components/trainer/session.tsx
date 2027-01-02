@@ -119,7 +119,7 @@ export function Session({
         ).map(([k, label, options]) => (
           <label key={k}>
             {label}
-            <select value={v[k]} onChange={(e) => edit({ ...v, [k]: e.target.value })}>
+            <select aria-label={label} value={v[k]} onChange={(e) => edit({ ...v, [k]: e.target.value })}>
               {options.map((o) => (
                 <option key={o}>{o}</option>
               ))}

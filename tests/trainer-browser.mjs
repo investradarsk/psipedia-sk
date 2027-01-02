@@ -40,7 +40,7 @@ try {
       stage = "profile-setup";
       await page.getByLabel("Meno psa").fill("Neo");
       await page.getByLabel("Plemeno", { exact: true }).fill("Labradorský retriever");
-      await page.getByLabel("Línia", { exact: true }).selectOption("pracovná");
+      await page.getByRole("combobox", { name: "Línia", exact: true }).selectOption("pracovná");
       await page
         .getByLabel("Zdravie", { exact: true })
         .selectOption("po zákroku alebo obmedzený pohyb");
